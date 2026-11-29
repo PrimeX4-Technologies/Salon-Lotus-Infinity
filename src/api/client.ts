@@ -8,6 +8,14 @@ const csrfStorageKey = "salon.csrf";
 
 let accessToken: string | null = null;
 let refreshPromise: Promise<AuthResult> | null = null;
+let latestResult: AuthResult | null = null;
+const refreshChannel = typeof BroadcastChannel !== "undefined" ? new BroadcastChannel("salon-customer-auth") : null;
+const withRefreshLock = async <T>(task: () => Promise<T>): Promise<T> => {
+  if (typeof navigator !== "undefined" && navigator.locks) {
+    return navigator.locks.request("salon-customer-refresh", task);
+  }
+  return task();
+};
 
 export const apiClient = axios.create({
   baseURL: apiBaseUrl,
@@ -42,21 +50,27 @@ const readCookie = (name: string): string | null => {
 };
 
 const getCsrfToken = (): string | null =>
-  sessionStorage.getItem(csrfStorageKey) ||
-  readCookie(import.meta.env.VITE_AUTH_CSRF_COOKIE_NAME || "salon_csrf");
+  readCookie(import.meta.env.VITE_AUTH_CSRF_COOKIE_NAME || "salon_csrf") ||
+  sessionStorage.getItem(csrfStorageKey);
 
 export const hasStoredAuthSession = (): boolean => Boolean(getCsrfToken());
 
 const applyAuthResult = (result: AuthResult): AuthResult => {
   setAccessToken(result.authentication.accessToken);
   storeCsrfToken(result.authentication.csrfToken);
+  latestResult = result;
   return result;
+};
+if (refreshChannel) refreshChannel.onmessage = (event: MessageEvent<AuthResult>) => {
+  if (event.data?.authentication?.accessToken && event.data?.authentication?.csrfToken) applyAuthResult(event.data);
 };
 
 export const refreshAccessToken = async (): Promise<AuthResult> => {
   if (!refreshPromise) {
-    refreshPromise = refreshClient
-      .post<ApiSuccess<AuthResult>>(
+    const startingToken = accessToken;
+    refreshPromise = withRefreshLock(async () => {
+      if (latestResult && latestResult.authentication.accessToken !== startingToken) return latestResult;
+      const response = await refreshClient.post<ApiSuccess<AuthResult>>(
         "/auth/refresh",
         {},
         {
@@ -64,12 +78,18 @@ export const refreshAccessToken = async (): Promise<AuthResult> => {
             ? { "X-CSRF-Token": getCsrfToken() as string }
             : undefined,
         },
-      )
-      .then((response) => applyAuthResult(response.data.data))
+      );
+      const result = applyAuthResult(response.data.data);
+      refreshChannel?.postMessage(result);
+      return result;
+    })
       .catch((error: unknown) => {
-        setAccessToken(null);
-        storeCsrfToken(null);
-        window.dispatchEvent(new CustomEvent("salon:session-expired"));
+        const status = axios.isAxiosError(error) ? error.response?.status : undefined;
+        if (status === 401 || status === 403) {
+          setAccessToken(null);
+          storeCsrfToken(null);
+          window.dispatchEvent(new CustomEvent("salon:session-expired"));
+        }
         throw error;
       })
       .finally(() => {
