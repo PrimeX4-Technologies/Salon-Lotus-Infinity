@@ -38,9 +38,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           if (active) setUser(requireCustomer(result.user));
         })
         .catch(() => {
-          setAccessToken(null);
-          storeCsrfToken(null);
-          queryClient.removeQueries({ queryKey: ["customer"] });
+          // The API client clears credentials only for definitive auth rejection.
+          // An offline/5xx startup must not destroy a still-valid refresh cookie.
           if (active) setUser(null);
         })
         .finally(() => {
@@ -52,10 +51,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setUser(null);
       queryClient.removeQueries({ queryKey: ["customer"] });
     };
+    const retryRestore = () => {
+      if (!active || !hasStoredAuthSession()) return;
+      refreshAccessToken().then((result) => {
+        if (active) setUser(requireCustomer(result.user));
+      }).catch(() => undefined);
+    };
     window.addEventListener("salon:session-expired", expire);
+    window.addEventListener("online", retryRestore);
     return () => {
       active = false;
       window.removeEventListener("salon:session-expired", expire);
+      window.removeEventListener("online", retryRestore);
     };
   }, [queryClient]);
 
