@@ -538,9 +538,18 @@ export function BookingDialog({
                                 aria-pressed={active}
                                 className={`overflow-hidden rounded-2xl border bg-zinc-950 text-left transition ${active ? "border-[#d4af37] ring-1 ring-[#d4af37]" : "border-zinc-800 hover:border-zinc-600"}`}
                               >
-                                <div className="flex h-24 items-center justify-center bg-gradient-to-br from-zinc-900 via-zinc-950 to-black">
-                                  <Scissors className="h-7 w-7 text-[#d4af37]/70" />
-                                </div>
+                                {service.imageUrl ? (
+                                  <img
+                                    src={service.imageUrl}
+                                    alt=""
+                                    loading="lazy"
+                                    className="h-24 w-full object-cover"
+                                  />
+                                ) : (
+                                  <div className="flex h-24 items-center justify-center bg-gradient-to-br from-zinc-900 via-zinc-950 to-black">
+                                    <Scissors className="h-7 w-7 text-[#d4af37]/70" />
+                                  </div>
+                                )}
                                 <div className="p-3">
                                   <p className="text-sm font-semibold text-white">
                                     {service.name}
