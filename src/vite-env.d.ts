@@ -5,6 +5,7 @@ interface ImportMetaEnv {
   readonly VITE_GOOGLE_CLIENT_ID?: string;
   readonly VITE_AUTH_CSRF_COOKIE_NAME?: string;
   readonly VITE_BASE_PATH?: string;
+  readonly VITE_STAFF_APP_URL?: string;
 }
 
 interface ImportMeta {
