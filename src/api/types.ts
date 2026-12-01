@@ -138,6 +138,7 @@ export interface Service {
   name: string;
   slug: string;
   description?: string;
+  imageUrl?: string | null;
   targetClientGender: "male" | "female" | "all";
   duration: ServiceDuration;
   price: PricePresentation;
@@ -232,7 +233,12 @@ export interface Customer {
   preferredName?: string | null;
   email?: string | null;
   phone?: string | null;
-  gender: "male" | "female" | "non_binary" | "prefer_not_to_say" | "unspecified";
+  gender:
+    | "male"
+    | "female"
+    | "non_binary"
+    | "prefer_not_to_say"
+    | "unspecified";
   dateOfBirth?: string | null;
   preferredBranchId?: string | null;
   preferredEmployeeId?: string | null;
@@ -295,7 +301,14 @@ export interface BookingInquiry {
   offsite: boolean;
   venueAddress?: string;
   customerNote?: string;
-  status: "new" | "reviewing" | "quoted" | "accepted" | "declined" | "expired" | "cancelled";
+  status:
+    | "new"
+    | "reviewing"
+    | "quoted"
+    | "accepted"
+    | "declined"
+    | "expired"
+    | "cancelled";
   createdAt: string;
 }
 
