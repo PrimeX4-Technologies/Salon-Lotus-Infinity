@@ -20,7 +20,7 @@ import {
   LoadingBlock,
 } from "../../components/AsyncState";
 import { formatAddress } from "../../lib/format";
-import { ServiceCard } from "../catalog/CatalogCards";
+import { FeaturedServiceCard } from "../catalog/CatalogCards";
 
 interface HomePageProps {
   onBook: (service?: Service) => void;
@@ -97,58 +97,13 @@ export function HomePage({ onBook, onInquire }: HomePageProps) {
         </div>
       </section>
 
-      <section className="border-y border-zinc-900 bg-zinc-950/70 px-4 py-14">
-        <div className="mx-auto grid max-w-6xl gap-8 sm:grid-cols-2 lg:grid-cols-4">
-          {[
-            {
-              icon: Award,
-              title: "Professional care",
-              text: "Services from trained salon professionals",
-            },
-            {
-              icon: CalendarCheck,
-              title: "Live availability",
-              text: "Times shown directly from our booking calendar",
-            },
-            {
-              icon: ShieldCheck,
-              title: "Secure booking",
-              text: "Your account and appointments stay protected",
-            },
-            {
-              icon: Sparkles,
-              title: "Made for you",
-              text: "Choose the service and stylist that fit you",
-            },
-          ].map(({ icon: Icon, title, text }) => (
-            <div key={title} className="text-center">
-              <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-[#d4af37]">
-                <Icon className="h-5 w-5 text-black" />
-              </div>
-              <h2 className="mt-4 text-lg font-semibold text-white">{title}</h2>
-              <p className="mt-2 text-sm text-zinc-500">{text}</p>
-            </div>
-          ))}
-        </div>
-      </section>
-
-      <section className="px-4 py-20">
+      <section className="border-t border-zinc-900 px-4 py-20 sm:py-24">
         <div className="mx-auto max-w-7xl">
-          <div className="mb-10 flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
-            <div>
-              <p className="text-xs font-semibold uppercase tracking-[0.25em] text-[#d4af37]">
-                Book online
-              </p>
-              <h2 className="mt-2 font-serif text-4xl text-white">
-                Popular services
-              </h2>
-            </div>
-            <Link
-              to="/catalog"
-              className="text-sm text-[#d4af37] hover:text-[#ead277]"
-            >
-              View services, products & packages →
-            </Link>
+          <div className="mb-14 text-center">
+            <h2 className="font-serif text-4xl text-white md:text-5xl">
+              Popular Services
+            </h2>
+            <div className="mx-auto mt-4 h-[3px] w-[120px] rounded-full bg-[#d4af37]" />
           </div>
           {services.isLoading ? (
             <LoadingBlock label="Loading services" />
@@ -160,7 +115,7 @@ export function HomePage({ onBook, onInquire }: HomePageProps) {
           ) : services.data?.data.length ? (
             <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
               {services.data.data.map((service) => (
-                <ServiceCard
+                <FeaturedServiceCard
                   key={service._id}
                   service={service}
                   onBook={onBook}
