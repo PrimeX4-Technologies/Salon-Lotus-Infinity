@@ -96,6 +96,8 @@ export interface BusinessSettings {
     maximumAdvanceDays?: number;
     minimumNoticeMinutes?: number;
     allowWaitlist?: boolean;
+    /** Customers cannot cancel online within this many minutes of the appointment start. */
+    cancellationWindowMinutes?: number;
   };
   customerAuth?: {
     emailPasswordEnabled?: boolean;
@@ -285,6 +287,10 @@ export interface Booking {
   cancellationReason?: string;
   items: BookingItem[];
   holdExpired: boolean;
+  /** Set by the backend: false when online cancellation is no longer allowed. */
+  canCancel?: boolean;
+  /** Set by the backend: last time the customer can cancel online. */
+  cancellableUntil?: string | null;
   createdAt: string;
 }
 

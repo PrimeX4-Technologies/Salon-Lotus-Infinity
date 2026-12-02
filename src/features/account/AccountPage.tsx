@@ -12,7 +12,7 @@ import {
 import { apiErrorMessage } from "../../api/client";
 import { customerApi } from "../../api/customer";
 import { publicApi } from "../../api/public";
-import type { Booking, Customer } from "../../api/types";
+import type { Booking, BusinessSettings, Customer } from "../../api/types";
 import { useAuth } from "../../auth/AuthProvider";
 import {
   EmptyState,
@@ -20,6 +20,12 @@ import {
   LoadingBlock,
 } from "../../components/AsyncState";
 import { Dropdown } from "../../components/Dropdown";
+import {
+  CANCELLABLE_STATUSES,
+  CANCELLATION_BLOCKED_MESSAGE,
+  cancellationState,
+  isCancellationWindowError,
+} from "../../lib/cancellation";
 import { formatDateTime, formatMoney } from "../../lib/format";
 
 type Tab = "bookings" | "inquiries" | "profile";
@@ -55,31 +61,58 @@ const StatusBadge = ({ status }: { status: string }) => (
 
 function CancelBookingDialog({
   booking,
+  settings,
+  contactPhone,
   onClose,
+  onBlocked,
 }: {
   booking: Booking | null;
+  settings?: BusinessSettings | null;
+  contactPhone?: string;
   onClose: () => void;
+  onBlocked: (bookingId: string) => void;
 }) {
   const [reason, setReason] = useState("");
   const queryClient = useQueryClient();
   const mutation = useMutation({
-    mutationFn: () => customerApi.cancelBooking(booking!._id, reason.trim()),
+    mutationFn: () => {
+      // Re-check at submit time: the deadline may have passed while the dialog was open.
+      if (booking && !cancellationState(booking, settings).canCancel)
+        throw new Error(CANCELLATION_BLOCKED_MESSAGE);
+      return customerApi.cancelBooking(booking!._id, reason.trim());
+    },
     onSuccess: () => {
       void queryClient.invalidateQueries({
         queryKey: ["customer", "bookings"],
       });
-      onClose();
+      close();
+    },
+    onError: (error) => {
+      if (booking && isCancellationWindowError(apiErrorMessage(error)))
+        onBlocked(booking._id);
     },
   });
+  const close = () => {
+    setReason("");
+    mutation.reset();
+    onClose();
+  };
   if (!booking) return null;
+
+  const errorMessage = mutation.error ? apiErrorMessage(mutation.error) : null;
+  const blocked =
+    !cancellationState(booking, settings).canCancel ||
+    (errorMessage !== null && isCancellationWindowError(errorMessage));
   return (
     <div
       className="fixed inset-0 z-[60] flex items-center justify-center bg-black/80 p-4"
-      onMouseDown={onClose}
+      onMouseDown={close}
     >
       <div
         className="w-full max-w-md rounded-2xl border border-zinc-800 bg-zinc-950 p-6"
         onMouseDown={(event) => event.stopPropagation()}
+        role="dialog"
+        aria-modal="true"
       >
         <div className="flex justify-between">
           <div>
@@ -90,36 +123,53 @@ function CancelBookingDialog({
               {booking.reference}
             </h2>
           </div>
-          <button onClick={onClose}>
+          <button onClick={close} aria-label="Close">
             <X className="h-5 w-5 text-zinc-500" />
           </button>
         </div>
-        <label className="mt-5 block text-sm text-zinc-300">
-          Reason
-          <textarea
-            required
-            maxLength={1000}
-            rows={3}
-            value={reason}
-            onChange={(event) => setReason(event.target.value)}
-            className="mt-1.5 w-full rounded-xl border border-zinc-800 bg-black p-3 text-white outline-none focus:border-red-700"
-          />
-        </label>
-        {mutation.error && (
-          <p className="mt-3 text-sm text-red-300">
-            {apiErrorMessage(mutation.error)}
+        {blocked ? (
+          <p className="mt-5 rounded-xl border border-zinc-800 bg-black p-4 text-sm leading-6 text-zinc-300">
+            {CANCELLATION_BLOCKED_MESSAGE}
+            {contactPhone && (
+              <>
+                {" "}
+                <a
+                  href={`tel:${contactPhone}`}
+                  className="text-[#d4af37] underline"
+                >
+                  {contactPhone}
+                </a>
+              </>
+            )}
           </p>
+        ) : (
+          <>
+            <label className="mt-5 block text-sm text-zinc-300">
+              Reason
+              <textarea
+                required
+                maxLength={1000}
+                rows={3}
+                value={reason}
+                onChange={(event) => setReason(event.target.value)}
+                className="mt-1.5 w-full rounded-xl border border-zinc-800 bg-black p-3 text-white outline-none focus:border-red-700"
+              />
+            </label>
+            {errorMessage && (
+              <p className="mt-3 text-sm text-red-300">{errorMessage}</p>
+            )}
+            <button
+              disabled={!reason.trim() || mutation.isPending}
+              onClick={() => mutation.mutate()}
+              className="mt-5 flex w-full items-center justify-center gap-2 rounded-xl bg-red-700 py-3 font-semibold text-white disabled:opacity-50"
+            >
+              {mutation.isPending && (
+                <LoaderCircle className="h-4 w-4 animate-spin" />
+              )}
+              Cancel appointment
+            </button>
+          </>
         )}
-        <button
-          disabled={!reason.trim() || mutation.isPending}
-          onClick={() => mutation.mutate()}
-          className="mt-5 flex w-full items-center justify-center gap-2 rounded-xl bg-red-700 py-3 font-semibold text-white disabled:opacity-50"
-        >
-          {mutation.isPending && (
-            <LoaderCircle className="h-4 w-4 animate-spin" />
-          )}
-          Cancel appointment
-        </button>
       </div>
     </div>
   );
@@ -279,6 +329,7 @@ export function AccountPage({
   const [bookingPage, setBookingPage] = useState(1);
   const [inquiryPage, setInquiryPage] = useState(1);
   const [cancelBooking, setCancelBooking] = useState<Booking | null>(null);
+  const [blockedIds, setBlockedIds] = useState<string[]>([]);
   const profile = useQuery({
     queryKey: ["customer", "profile"],
     queryFn: customerApi.profile,
@@ -333,6 +384,9 @@ export function AccountPage({
   const branchName = (id?: string) =>
     business.data?.branches.find((branch) => branch._id === id)?.name ||
     "Salon branch";
+  const salonPhone =
+    business.data?.branches.find((branch) => branch.isPrimary)?.phone ||
+    business.data?.profile.phone;
   return (
     <main className="min-h-[75vh] px-4 py-12 lg:px-8">
       <div className="mx-auto max-w-6xl">
@@ -397,11 +451,13 @@ export function AccountPage({
           ) : (
             <div className="space-y-4">
               {bookings.data.data.map((booking) => {
-                const canCancel = [
-                  "requested",
-                  "pending_advance",
-                  "confirmed",
-                ].includes(booking.status);
+                const canCancel = CANCELLABLE_STATUSES.includes(booking.status);
+                const cancellation = cancellationState(
+                  booking,
+                  business.data?.settings,
+                );
+                const cancelAllowed =
+                  cancellation.canCancel && !blockedIds.includes(booking._id);
                 const amount = booking.pricingSnapshot.estimatedTotalMinor;
                 return (
                   <article
@@ -451,14 +507,50 @@ export function AccountPage({
                         {booking.customerNote}
                       </p>
                     )}
-                    {canCancel && (
-                      <button
-                        onClick={() => setCancelBooking(booking)}
-                        className="mt-4 rounded-lg border border-red-900 px-3 py-2 text-xs text-red-300 hover:bg-red-950/30"
-                      >
-                        Cancel appointment
-                      </button>
-                    )}
+                    {canCancel &&
+                      (cancelAllowed ? (
+                        <div className="mt-4 flex flex-wrap items-center gap-3">
+                          <button
+                            onClick={() => setCancelBooking(booking)}
+                            className="rounded-lg border border-red-900 px-3 py-2 text-xs text-red-300 hover:bg-red-950/30"
+                          >
+                            Cancel appointment
+                          </button>
+                          {cancellation.deadlineAt && (
+                            <span className="text-xs text-zinc-500">
+                              You can cancel online until{" "}
+                              {formatDateTime(
+                                cancellation.deadlineAt.toISOString(),
+                                timeZone,
+                              )}
+                            </span>
+                          )}
+                        </div>
+                      ) : (
+                        <div className="mt-4">
+                          <button
+                            disabled
+                            aria-disabled="true"
+                            className="cursor-not-allowed rounded-lg border border-zinc-800 px-3 py-2 text-xs text-zinc-600"
+                          >
+                            Cancel appointment
+                          </button>
+                          <p className="mt-2 text-xs leading-5 text-zinc-400">
+                            {CANCELLATION_BLOCKED_MESSAGE}
+                            {salonPhone && (
+                              <>
+                                {" "}
+                                <a
+                                  href={`tel:${salonPhone}`}
+                                  className="text-[#d4af37] underline"
+                                >
+                                  {salonPhone}
+                                </a>
+                              </>
+                            )}
+                          </p>
+                        </div>
+                      ))}
                   </article>
                 );
               })}
@@ -529,7 +621,10 @@ export function AccountPage({
       </div>
       <CancelBookingDialog
         booking={cancelBooking}
+        settings={business.data?.settings}
+        contactPhone={salonPhone}
         onClose={() => setCancelBooking(null)}
+        onBlocked={(id) => setBlockedIds((ids) => [...ids, id])}
       />
     </main>
   );
