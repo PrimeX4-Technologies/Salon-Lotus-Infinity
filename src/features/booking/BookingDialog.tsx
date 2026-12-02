@@ -31,6 +31,7 @@ import {
   ErrorBlock,
   LoadingBlock,
 } from "../../components/AsyncState";
+import { pickDefaultBranch } from "../../lib/branch";
 import {
   formatDuration,
   formatMoney,
@@ -234,7 +235,6 @@ export function BookingDialog({
   const { user } = useAuth();
   const queryClient = useQueryClient();
   const [step, setStep] = useState(initialService ? 2 : 1);
-  const [branchId, setBranchId] = useState("");
   const [serviceId, setServiceId] = useState(initialService?._id ?? "");
   const [date, setDate] = useState("");
   const [selectedStart, setSelectedStart] = useState<string | null>(null);
@@ -250,15 +250,15 @@ export function BookingDialog({
     enabled: open,
     staleTime: 5 * 60_000,
   });
-  const branches = useMemo(
-    () =>
-      business.data?.branches.filter((branch) => branch.bookingsEnabled) || [],
+  // Branch is resolved internally and only sent to the endpoints that require it (availability, create booking).
+  const branchId = useMemo(
+    () => pickDefaultBranch(business.data)?._id ?? "",
     [business.data],
   );
   const services = useQuery({
-    queryKey: ["public", "services", "booking", branchId],
-    queryFn: () => publicApi.services({ branchId, page: 1, limit: 100 }),
-    enabled: open && Boolean(branchId),
+    queryKey: ["public", "services", "booking"],
+    queryFn: () => publicApi.services({ page: 1, limit: 100 }),
+    enabled: open,
     staleTime: 2 * 60_000,
   });
   const bookableServices = useMemo(
@@ -281,18 +281,6 @@ export function BookingDialog({
     staleTime: 20_000,
     retry: 1,
   });
-
-  useEffect(() => {
-    if (!open || !business.data) return;
-    const preferred = business.data.settings?.primaryBranchId;
-    setBranchId(
-      (current) =>
-        current ||
-        branches.find((branch) => branch._id === preferred)?._id ||
-        branches[0]?._id ||
-        "",
-    );
-  }, [open, business.data, branches]);
 
   useEffect(() => {
     setSelectedStart(null);
@@ -492,7 +480,7 @@ export function BookingDialog({
                   error={business.error}
                   onRetry={() => void business.refetch()}
                 />
-              ) : !branches.length ? (
+              ) : !branchId ? (
                 <EmptyState
                   title="Online booking is unavailable"
                   message="No branch is currently accepting online appointments."
@@ -501,20 +489,6 @@ export function BookingDialog({
                 <>
                   {step === 1 && (
                     <div className="space-y-4">
-                      {branches.length > 1 && (
-                        <select
-                          value={branchId}
-                          onChange={(event) => setBranchId(event.target.value)}
-                          aria-label="Branch"
-                          className="w-full rounded-2xl border border-zinc-800 bg-zinc-900/60 px-4 py-3 text-white outline-none focus:border-[#d4af37]"
-                        >
-                          {branches.map((branch) => (
-                            <option key={branch._id} value={branch._id}>
-                              {branch.name}
-                            </option>
-                          ))}
-                        </select>
-                      )}
                       {services.isLoading ? (
                         <LoadingBlock label="Loading services" />
                       ) : services.isError ? (

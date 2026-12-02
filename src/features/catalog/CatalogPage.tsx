@@ -11,26 +11,18 @@ type Tab = "services" | "products" | "packages";
 
 export function CatalogPage({ onBook, onInquire }: { onBook: (service: Service) => void; onInquire: (item: Service | Product | ServicePackage) => void }) {
   const [tab, setTab] = useState<Tab>("services");
-  const [branchId, setBranchId] = useState("");
   const [categoryId, setCategoryId] = useState("");
   const [searchInput, setSearchInput] = useState("");
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(1);
 
-  const business = useQuery({ queryKey: ["public", "business"], queryFn: publicApi.business, staleTime: 5 * 60_000 });
   const categories = useQuery({ queryKey: ["public", "categories"], queryFn: publicApi.categories, staleTime: 5 * 60_000 });
-  const query = { page, limit: 12, branchId: branchId || undefined, categoryId: categoryId || undefined, search: search || undefined };
+  const query = { page, limit: 12, categoryId: categoryId || undefined, search: search || undefined };
   const services = useQuery({ queryKey: ["public", "services", query], queryFn: () => publicApi.services(query), enabled: tab === "services", placeholderData: (previous) => previous });
   const products = useQuery({ queryKey: ["public", "products", query], queryFn: () => publicApi.products(query), enabled: tab === "products", placeholderData: (previous) => previous });
   const packages = useQuery({ queryKey: ["public", "packages", query], queryFn: () => publicApi.packages(query), enabled: tab === "packages", placeholderData: (previous) => previous });
   const activeQuery = tab === "services" ? services : tab === "products" ? products : packages;
-  const branches = business.data?.branches.filter((branch) => branch.isActive) || [];
   const visibleCategories = categories.data?.filter((category) => category.appliesTo.includes(tab.slice(0, -1) as "service" | "product" | "package")) || [];
-
-  useEffect(() => {
-    if (!business.data) return;
-    setBranchId((current) => current || business.data.settings?.primaryBranchId || branches[0]?._id || "");
-  }, [business.data, branches]);
 
   useEffect(() => {
     setPage(1);
@@ -51,7 +43,6 @@ export function CatalogPage({ onBook, onInquire }: { onBook: (service: Service) 
 
         <div className="mb-7 flex flex-col gap-4 rounded-2xl border border-zinc-800 bg-zinc-950 p-4 lg:flex-row lg:items-center">
           <div className="flex rounded-xl bg-black p-1">{(["services", "products", "packages"] as Tab[]).map((value) => <button key={value} onClick={() => setTab(value)} className={`flex-1 rounded-lg px-4 py-2 text-sm capitalize transition lg:flex-none ${tab === value ? "bg-[#d4af37] font-semibold text-black" : "text-zinc-400 hover:text-white"}`}>{value}</button>)}</div>
-          <select value={branchId} onChange={(event) => { setBranchId(event.target.value); setPage(1); }} className="rounded-xl border border-zinc-800 bg-black px-3 py-2.5 text-sm text-white"><option value="">All branches</option>{branches.map((branch) => <option key={branch._id} value={branch._id}>{branch.name}</option>)}</select>
           <select value={categoryId} onChange={(event) => { setCategoryId(event.target.value); setPage(1); }} className="rounded-xl border border-zinc-800 bg-black px-3 py-2.5 text-sm text-white"><option value="">All categories</option>{visibleCategories.map((category) => <option key={category._id} value={category._id}>{category.name}</option>)}</select>
           <form onSubmit={submitSearch} className="relative flex-1"><Search className="absolute left-3 top-3 h-4 w-4 text-zinc-600" /><input value={searchInput} onChange={(event) => setSearchInput(event.target.value)} placeholder={`Search ${tab}`} className="w-full rounded-xl border border-zinc-800 bg-black py-2.5 pl-10 pr-24 text-sm text-white outline-none focus:border-[#d4af37]" /><button className="absolute right-1.5 top-1.5 rounded-lg bg-zinc-800 px-3 py-1.5 text-xs text-zinc-200">Search</button></form>
         </div>
