@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
+  CalendarDays,
   Check,
   CheckCircle2,
   ChevronLeft,
@@ -123,11 +124,15 @@ function CalendarPicker({
   value,
   min,
   max,
+  available,
+  checking,
   onChange,
 }: {
   value: string;
   min: string;
   max: string;
+  available: Set<string> | null;
+  checking: boolean;
   onChange: (date: string) => void;
 }) {
   const start = value || min;
@@ -156,6 +161,14 @@ function CalendarPicker({
       const target = monthIndex(year, month) + delta;
       return { year: Math.floor(target / 12), month: target % 12 };
     });
+  const selectedLabel = value
+    ? new Intl.DateTimeFormat("en-LK", {
+        weekday: "long",
+        day: "numeric",
+        month: "long",
+        year: "numeric",
+      }).format(new Date(`${value}T00:00:00`))
+    : null;
   const cells: Array<number | null> = [
     ...Array<null>(firstWeekday).fill(null),
     ...Array.from({ length: daysInMonth }, (_, i) => i + 1),
@@ -163,6 +176,14 @@ function CalendarPicker({
 
   return (
     <div>
+      <div className="mb-5 flex items-center gap-3 rounded-2xl border border-zinc-800 bg-zinc-900/60 px-4 py-3">
+        <CalendarDays className="h-5 w-5 shrink-0 text-[#d4af37]" />
+        <span
+          className={`text-sm ${selectedLabel ? "font-medium text-white" : "text-zinc-500"}`}
+        >
+          {selectedLabel ?? "Select a date"}
+        </span>
+      </div>
       <div className="mb-5 flex items-center justify-between">
         <button
           onClick={() => shift(-1)}
@@ -191,7 +212,10 @@ function CalendarPicker({
         {cells.map((day, index) => {
           if (!day) return <span key={`blank-${index}`} />;
           const key = `${view.year}-${pad(view.month + 1)}-${pad(day)}`;
-          const disabled = key < min || key > max;
+          const disabled =
+            key < min ||
+            key > max ||
+            (available !== null && !available.has(key));
           const active = key === value;
           return (
             <button
@@ -212,6 +236,11 @@ function CalendarPicker({
           );
         })}
       </div>
+      {checking && (
+        <p className="mt-4 text-center text-xs text-zinc-500">
+          Checking available dates…
+        </p>
+      )}
     </div>
   );
 }
@@ -329,6 +358,43 @@ export function BookingDialog({
   const maxDate = futureDate(
     business.data?.settings?.booking?.maximumAdvanceDays || 90,
   );
+
+  // Dates with free slots for the chosen service. Re-fetched whenever the service changes.
+  // Without a backend endpoint this resolves to null and every future date stays selectable.
+  const today = localDateInput();
+  const availableDatesQuery = useQuery({
+    queryKey: [
+      "public",
+      "available-dates",
+      branchId,
+      serviceId,
+      today,
+      maxDate,
+    ],
+    queryFn: () =>
+      publicApi.availableDates({
+        branchId,
+        serviceId,
+        from: today,
+        to: maxDate,
+      }),
+    // Off until the backend ships /public/availability/dates (set VITE_AVAILABLE_DATES_ENABLED=true then).
+    enabled:
+      import.meta.env.VITE_AVAILABLE_DATES_ENABLED === "true" &&
+      open &&
+      Boolean(branchId && serviceId) &&
+      step === 2,
+    staleTime: 60_000,
+    retry: false,
+  });
+  const availableDates = useMemo(
+    () => (availableDatesQuery.data ? new Set(availableDatesQuery.data) : null),
+    [availableDatesQuery.data],
+  );
+
+  useEffect(() => {
+    if (availableDates && date && !availableDates.has(date)) setDate("");
+  }, [availableDates, date]);
 
   const createBooking = useMutation({
     mutationFn: async () => {
@@ -465,10 +531,10 @@ export function BookingDialog({
             <Stepper step={step} />
             <div className="mt-7 shrink-0 text-center">
               <h3 className="font-serif text-2xl font-semibold text-white">
-                {STEP_TEXT[step].title}
+                {STEP_TEXT[step]?.title ?? "Book Appointment"}
               </h3>
               <p className="mt-1 text-sm text-zinc-500">
-                {STEP_TEXT[step].subtitle}
+                {STEP_TEXT[step]?.subtitle ?? "Complete your booking"}
               </p>
             </div>
 
@@ -555,8 +621,10 @@ export function BookingDialog({
                   {step === 2 && (
                     <CalendarPicker
                       value={date}
-                      min={localDateInput()}
+                      min={today}
                       max={maxDate}
+                      available={availableDates}
+                      checking={availableDatesQuery.isFetching}
                       onChange={setDate}
                     />
                   )}

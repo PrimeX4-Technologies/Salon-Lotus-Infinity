@@ -1,3 +1,5 @@
+import axios from "axios";
+
 import { apiClient } from "./client";
 import type {
   ApiSuccess,
@@ -99,5 +101,29 @@ export const publicApi = {
       },
     );
     return response.data.data;
+  },
+
+  /**
+   * Dates (YYYY-MM-DD) between from and to that still have at least one free slot for the service.
+   * Returns null when the backend has no such endpoint yet, so the calendar falls back to enabling every future date.
+   * Expected: GET /public/availability/dates?branchId&serviceId&from&to -> { success, data: { dates: string[] } }
+   */
+  async availableDates(input: {
+    branchId: string;
+    serviceId: string;
+    from: string;
+    to: string;
+  }): Promise<string[] | null> {
+    try {
+      const response = await apiClient.get<ApiSuccess<{ dates: string[] }>>(
+        "/public/availability/dates",
+        { params: input },
+      );
+      return response.data.data.dates;
+    } catch (error) {
+      if (axios.isAxiosError(error) && error.response?.status === 404)
+        return null;
+      throw error;
+    }
   },
 };
