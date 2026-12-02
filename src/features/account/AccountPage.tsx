@@ -41,6 +41,10 @@ const statusStyle: Record<string, string> = {
   expired: "border-zinc-700 bg-zinc-900 text-zinc-400",
 };
 
+// The API may return a full ISO timestamp; <input type="date"> only understands YYYY-MM-DD.
+const toDateInput = (value?: string | null): string =>
+  value ? value.slice(0, 10) : "";
+
 const StatusBadge = ({ status }: { status: string }) => (
   <span
     className={`inline-flex rounded-full border px-2.5 py-1 text-xs font-semibold capitalize ${statusStyle[status] || statusStyle.no_show}`}
@@ -127,7 +131,7 @@ function ProfileForm({ profile }: { profile: Customer }) {
     name: profile.name,
     preferredName: profile.preferredName || "",
     gender: profile.gender,
-    dateOfBirth: profile.dateOfBirth || "",
+    dateOfBirth: toDateInput(profile.dateOfBirth),
   });
   useEffect(
     () =>
@@ -135,18 +139,26 @@ function ProfileForm({ profile }: { profile: Customer }) {
         name: profile.name,
         preferredName: profile.preferredName || "",
         gender: profile.gender,
-        dateOfBirth: profile.dateOfBirth || "",
+        dateOfBirth: toDateInput(profile.dateOfBirth),
       }),
     [profile],
   );
   const mutation = useMutation({
-    mutationFn: () =>
-      customerApi.updateProfile({
-        name: form.name.trim(),
-        preferredName: form.preferredName.trim() || null,
-        gender: form.gender,
-        dateOfBirth: form.dateOfBirth || null,
-      }),
+    mutationFn: () => {
+      // Send only what changed, so untouched fields are never rewritten (or blanked) on the server.
+      const patch: Parameters<typeof customerApi.updateProfile>[0] = {};
+      const name = form.name.trim();
+      const preferredName = form.preferredName.trim();
+      if (name !== profile.name) patch.name = name;
+      if (preferredName !== (profile.preferredName || ""))
+        patch.preferredName = preferredName || null;
+      if (form.gender !== profile.gender) patch.gender = form.gender;
+      if (form.dateOfBirth !== toDateInput(profile.dateOfBirth))
+        patch.dateOfBirth = form.dateOfBirth || null;
+      return Object.keys(patch).length
+        ? customerApi.updateProfile(patch)
+        : Promise.resolve(profile);
+    },
     onSuccess: (data) =>
       queryClient.setQueryData(["customer", "profile"], data),
   });
@@ -340,7 +352,11 @@ export function AccountPage({
             Book another visit
           </button>
         </div>
-        <div className="mb-8 flex gap-2 overflow-x-auto rounded-xl border border-zinc-800 bg-zinc-950 p-1">
+        <div
+          role="tablist"
+          aria-label="Account sections"
+          className="mb-8 grid grid-cols-3 gap-1 rounded-xl border border-zinc-800 bg-zinc-950 p-1"
+        >
           {(
             [
               { value: "bookings", label: "Appointments", icon: CalendarDays },
@@ -354,11 +370,13 @@ export function AccountPage({
           ).map(({ value, label, icon: Icon }) => (
             <button
               key={value}
+              role="tab"
+              aria-selected={tab === value}
               onClick={() => setTab(value)}
-              className={`flex min-w-max flex-1 items-center justify-center gap-2 rounded-lg px-4 py-2.5 text-sm ${tab === value ? "bg-[#d4af37] font-semibold text-black" : "text-zinc-400 hover:text-white"}`}
+              className={`flex min-w-0 flex-col items-center justify-center gap-1 rounded-lg px-1 py-2 text-[11px] leading-tight transition sm:flex-row sm:gap-2 sm:px-4 sm:py-2.5 sm:text-sm ${tab === value ? "bg-[#d4af37] font-semibold text-black" : "text-zinc-400 hover:text-white"}`}
             >
-              <Icon className="h-4 w-4" />
-              {label}
+              <Icon className="h-4 w-4 shrink-0" />
+              <span className="min-w-0 truncate">{label}</span>
             </button>
           ))}
         </div>
