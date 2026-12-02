@@ -19,6 +19,7 @@ import {
   ErrorBlock,
   LoadingBlock,
 } from "../../components/AsyncState";
+import { Dropdown } from "../../components/Dropdown";
 import { formatDateTime, formatMoney } from "../../lib/format";
 
 type Tab = "bookings" | "inquiries" | "profile";
@@ -186,22 +187,23 @@ function ProfileForm({ profile }: { profile: Customer }) {
         </label>
         <label className="text-sm text-zinc-300">
           Gender
-          <select
+          <Dropdown
             value={form.gender}
-            onChange={(event) =>
-              setForm((value) => ({
-                ...value,
-                gender: event.target.value as Customer["gender"],
+            onChange={(value) =>
+              setForm((current) => ({
+                ...current,
+                gender: value as Customer["gender"],
               }))
             }
-            className="mt-1.5 w-full rounded-xl border border-zinc-800 bg-black px-3 py-2.5 text-white"
-          >
-            <option value="unspecified">Not specified</option>
-            <option value="female">Female</option>
-            <option value="male">Male</option>
-            <option value="non_binary">Non-binary</option>
-            <option value="prefer_not_to_say">Prefer not to say</option>
-          </select>
+            className="mt-1.5"
+            options={[
+              { value: "unspecified", label: "Not specified" },
+              { value: "female", label: "Female" },
+              { value: "male", label: "Male" },
+              { value: "non_binary", label: "Non-binary" },
+              { value: "prefer_not_to_say", label: "Prefer not to say" },
+            ]}
+          />
         </label>
         <label className="text-sm text-zinc-300">
           Date of birth
