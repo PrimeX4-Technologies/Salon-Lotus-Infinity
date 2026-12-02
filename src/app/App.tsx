@@ -101,7 +101,7 @@ export default function App() {
         </p>
         <p className="mt-5 text-xs text-zinc-700">
           © {new Date().getFullYear()}{" "}
-          {business.data?.profile.name || "Salon Lotus Infinity"}. All rights
+          {business.data?.profile.name || "PrimeX4 Technologies"}. All rights
           reserved.
         </p>
       </footer>
