@@ -1,11 +1,16 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
-  CalendarDays,
+  useMutation,
+  useQueries,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
+import {
   Check,
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
+  Clock3,
   CreditCard,
   FileText,
   LoaderCircle,
@@ -21,6 +26,7 @@ import { customerApi } from "../../api/customer";
 import { publicApi } from "../../api/public";
 import type {
   AdvancePolicy,
+  Availability,
   AvailabilitySlot,
   Booking,
   PricePresentation,
@@ -34,6 +40,7 @@ import {
 } from "../../components/AsyncState";
 import { pickDefaultBranch } from "../../lib/branch";
 import {
+  durationMinutes,
   formatDuration,
   formatMoney,
   formatPrice,
@@ -42,21 +49,61 @@ import {
   localDateInput,
 } from "../../lib/format";
 
-interface SelectedSlot {
-  employee: { id: string; name: string; title?: string; avatarUrl?: string };
+/* ------------------------------------------------------------------ */
+/* Same flow as the admin "Create Booking" modal, minus customer pick: */
+/* the customer is the signed-in user and only confirms their details. */
+/* ------------------------------------------------------------------ */
+
+const STEPS = [
+  "Choose Services",
+  "Select Professional",
+  "Pick a Date",
+  "Select Time",
+  "Your Details",
+  "Review & Confirm",
+];
+const DESCS = [
+  "Select one or more services across categories",
+  "Choose a professional for each service, or let us assign one",
+  "Select an available appointment date",
+  "Pick your preferred time slot",
+  "Add your details to make the appointment",
+  "Finalize and confirm your appointment",
+];
+
+const ANY = "any";
+const DISCOVERY_DAYS = 7;
+// Back-to-back services may leave at most this long a gap between them.
+const MAX_GAP_MS = 30 * 60_000;
+const MONTH_NAMES = [
+  "January",
+  "February",
+  "March",
+  "April",
+  "May",
+  "June",
+  "July",
+  "August",
+  "September",
+  "October",
+  "November",
+  "December",
+];
+const DAY_ABBR = ["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"];
+const pad = (value: number) => String(value).padStart(2, "0");
+
+type Professional = Availability["employees"][number]["employee"];
+
+interface ChainItem {
+  service: Service;
+  employee: Professional;
   slot: AvailabilitySlot;
 }
-
-const STEP_TEXT: Record<number, { title: string; subtitle: string }> = {
-  1: {
-    title: "Choose Your Service",
-    subtitle: "Select from our premium offerings",
-  },
-  2: { title: "Pick a Date", subtitle: "When would you like to visit?" },
-  3: { title: "Select a Time", subtitle: "Choose your preferred slot" },
-  4: { title: "Your Details", subtitle: "Tell us about yourself" },
-  5: { title: "Review & Confirm", subtitle: "Finalize your appointment" },
-};
+interface Chain {
+  startAt: string;
+  endAt: string;
+  items: ChainItem[];
+}
 
 const estimateMinor = (price?: PricePresentation): number | undefined => {
   if (!price) return undefined;
@@ -86,41 +133,59 @@ const formatLongDate = (iso: string, timeZone = "Asia/Colombo") =>
     timeZone,
   }).format(new Date(iso));
 
-const WEEKDAYS = ["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"];
-const pad = (value: number) => String(value).padStart(2, "0");
+const initials = (name: string) =>
+  name
+    .split(" ")
+    .map((word) => word[0])
+    .slice(0, 2)
+    .join("")
+    .toUpperCase();
+
+const localPhone = (phone?: string | null) =>
+  (phone ?? "").replace(/^\+94/, "0").replace(/\D/g, "").slice(0, 10);
+
+const isBookableOnline = (service: Service) =>
+  service.bookingMode !== "consultation_required" &&
+  service.isOnlineBookable &&
+  (service.branchService?.isOnlineBookable ?? true);
+
+const fieldLabel =
+  "mb-2 block text-xs font-semibold uppercase tracking-wider text-zinc-500";
+const fieldInput =
+  "w-full rounded-2xl border border-zinc-800 bg-zinc-900/60 py-3.5 pl-11 pr-4 text-white outline-none placeholder:text-zinc-600 focus:border-[#d4af37]";
 
 function Stepper({ step }: { step: number }) {
   return (
     <ol
-      className="mt-5 flex items-center justify-center"
+      className="mt-4 flex items-center justify-center gap-1"
       aria-label="Booking progress"
     >
-      {[1, 2, 3, 4, 5].map((n, index) => (
-        <li key={n} className="flex items-center">
-          {index > 0 && (
-            <span
-              className={`h-px w-6 sm:w-8 ${n <= step ? "bg-[#d4af37]" : "bg-zinc-700"}`}
-            />
-          )}
+      {STEPS.map((_, index) => (
+        <li key={index} className="flex items-center gap-1">
           <span
-            aria-current={n === step ? "step" : undefined}
-            className={`flex h-9 w-9 items-center justify-center rounded-full text-sm font-semibold ${
-              n < step
+            aria-current={index === step ? "step" : undefined}
+            className={`flex h-6 w-6 items-center justify-center rounded-full text-xs font-semibold transition-all ${
+              index < step
                 ? "bg-[#b8962a] text-black"
-                : n === step
-                  ? "bg-[#d4af37] text-black ring-4 ring-[#d4af37]/20"
+                : index === step
+                  ? "bg-[#d4af37] text-black ring-[3px] ring-[#d4af37]/20"
                   : "border border-zinc-700 bg-zinc-800 text-zinc-500"
             }`}
           >
-            {n < step ? <Check className="h-4 w-4" /> : n}
+            {index < step ? <Check className="h-3 w-3" /> : index + 1}
           </span>
+          {index < STEPS.length - 1 && (
+            <span
+              className={`h-px w-3 sm:w-5 ${index < step ? "bg-[#d4af37]" : "bg-zinc-700"}`}
+            />
+          )}
         </li>
       ))}
     </ol>
   );
 }
 
-function CalendarPicker({
+function DatePicker({
   value,
   min,
   max,
@@ -152,23 +217,11 @@ function CalendarPicker({
   );
   const firstWeekday = new Date(view.year, view.month, 1).getDay();
   const daysInMonth = new Date(view.year, view.month + 1, 0).getDate();
-  const label = new Intl.DateTimeFormat("en-US", {
-    month: "long",
-    year: "numeric",
-  }).format(new Date(view.year, view.month, 1));
   const shift = (delta: number) =>
     setView(({ year, month }) => {
       const target = monthIndex(year, month) + delta;
       return { year: Math.floor(target / 12), month: target % 12 };
     });
-  const selectedLabel = value
-    ? new Intl.DateTimeFormat("en-LK", {
-        weekday: "long",
-        day: "numeric",
-        month: "long",
-        year: "numeric",
-      }).format(new Date(`${value}T00:00:00`))
-    : null;
   const cells: Array<number | null> = [
     ...Array<null>(firstWeekday).fill(null),
     ...Array.from({ length: daysInMonth }, (_, i) => i + 1),
@@ -176,41 +229,42 @@ function CalendarPicker({
 
   return (
     <div>
-      <div className="mb-5 flex items-center gap-3 rounded-2xl border border-zinc-800 bg-zinc-900/60 px-4 py-3">
-        <CalendarDays className="h-5 w-5 shrink-0 text-[#d4af37]" />
-        <span
-          className={`text-sm ${selectedLabel ? "font-medium text-white" : "text-zinc-500"}`}
-        >
-          {selectedLabel ?? "Select a date"}
-        </span>
-      </div>
-      <div className="mb-5 flex items-center justify-between">
+      <div className="mb-3 flex items-center justify-between px-1">
         <button
+          type="button"
           onClick={() => shift(-1)}
           disabled={current <= minIndex}
-          className="rounded-full p-2 text-zinc-300 hover:bg-zinc-800 disabled:opacity-30"
+          className="rounded-lg p-1.5 text-zinc-400 hover:bg-zinc-800 hover:text-white disabled:opacity-30"
           aria-label="Previous month"
         >
-          <ChevronLeft className="h-5 w-5" />
+          <ChevronLeft className="h-4 w-4" />
         </button>
-        <p className="font-serif text-lg font-semibold text-white">{label}</p>
+        <span className="font-serif text-sm font-semibold text-white">
+          {MONTH_NAMES[view.month]} {view.year}
+        </span>
         <button
+          type="button"
           onClick={() => shift(1)}
           disabled={current >= maxIndex}
-          className="rounded-full p-2 text-zinc-300 hover:bg-zinc-800 disabled:opacity-30"
+          className="rounded-lg p-1.5 text-zinc-400 hover:bg-zinc-800 hover:text-white disabled:opacity-30"
           aria-label="Next month"
         >
-          <ChevronRight className="h-5 w-5" />
+          <ChevronRight className="h-4 w-4" />
         </button>
       </div>
-      <div className="grid grid-cols-7 gap-y-1 text-center">
-        {WEEKDAYS.map((day) => (
-          <span key={day} className="pb-2 text-xs font-semibold text-zinc-500">
+      <div className="mb-1 grid grid-cols-7">
+        {DAY_ABBR.map((day) => (
+          <div
+            key={day}
+            className="py-1 text-center text-xs font-semibold text-zinc-500"
+          >
             {day}
-          </span>
+          </div>
         ))}
+      </div>
+      <div className="grid grid-cols-7 gap-1">
         {cells.map((day, index) => {
-          if (!day) return <span key={`blank-${index}`} />;
+          if (!day) return <div key={`blank-${index}`} />;
           const key = `${view.year}-${pad(view.month + 1)}-${pad(day)}`;
           const disabled =
             key < min ||
@@ -220,15 +274,16 @@ function CalendarPicker({
           return (
             <button
               key={key}
+              type="button"
               disabled={disabled}
               onClick={() => onChange(key)}
               aria-pressed={active}
-              className={`mx-auto flex h-11 w-11 items-center justify-center rounded-full text-sm transition ${
+              className={`flex aspect-square items-center justify-center rounded-xl border text-xs font-medium transition-all ${
                 active
-                  ? "bg-[#d4af37] font-semibold text-black"
+                  ? "border-[#d4af37] bg-[#d4af37] text-black"
                   : disabled
-                    ? "cursor-not-allowed text-zinc-700"
-                    : "text-white hover:bg-zinc-800"
+                    ? "cursor-not-allowed border-transparent text-zinc-700 opacity-40"
+                    : "border-transparent text-zinc-300 hover:bg-zinc-800"
               }`}
             >
               {day}
@@ -237,18 +292,13 @@ function CalendarPicker({
         })}
       </div>
       {checking && (
-        <p className="mt-4 text-center text-xs text-zinc-500">
+        <p className="mt-3 text-center text-xs text-zinc-500">
           Checking available dates…
         </p>
       )}
     </div>
   );
 }
-
-const fieldLabel =
-  "mb-2 block text-xs font-semibold uppercase tracking-wider text-zinc-500";
-const fieldInput =
-  "w-full rounded-2xl border border-zinc-800 bg-zinc-900/60 py-3.5 pl-11 pr-4 text-white outline-none placeholder:text-zinc-600 focus:border-[#d4af37]";
 
 export function BookingDialog({
   open,
@@ -263,23 +313,34 @@ export function BookingDialog({
 }) {
   const { user } = useAuth();
   const queryClient = useQueryClient();
-  const [step, setStep] = useState(initialService ? 2 : 1);
-  const [serviceId, setServiceId] = useState(initialService?._id ?? "");
+
+  const [step, setStep] = useState(initialService ? 1 : 0);
+  const [categoryFilter, setCategoryFilter] = useState("all");
+  const [selectedIds, setSelectedIds] = useState<string[]>(
+    initialService ? [initialService._id] : [],
+  );
+  const [staffMap, setStaffMap] = useState<Record<string, string>>({});
   const [date, setDate] = useState("");
   const [selectedStart, setSelectedStart] = useState<string | null>(null);
-  const [employeeId, setEmployeeId] = useState<string | null>(null);
+  const [name, setName] = useState("");
+  const [phone, setPhone] = useState("");
   const [note, setNote] = useState("");
   const [acceptVariablePrice, setAcceptVariablePrice] = useState(false);
-  const [created, setCreated] = useState<Booking | null>(null);
+  const [created, setCreated] = useState<{
+    booking: Booking;
+    chain: Chain;
+    timeZone?: string;
+  } | null>(null);
   const idempotencyKey = useRef(crypto.randomUUID());
 
+  /* ---------- catalog ---------- */
   const business = useQuery({
     queryKey: ["public", "business"],
     queryFn: publicApi.business,
     enabled: open,
     staleTime: 5 * 60_000,
   });
-  // Branch is resolved internally and only sent to the endpoints that require it (availability, create booking).
+  // Branch is resolved internally; the customer never chooses it.
   const branchId = useMemo(
     () => pickDefaultBranch(business.data)?._id ?? "",
     [business.data],
@@ -290,140 +351,315 @@ export function BookingDialog({
     enabled: open,
     staleTime: 2 * 60_000,
   });
-  const bookableServices = useMemo(
+  const categories = useQuery({
+    queryKey: ["public", "categories"],
+    queryFn: publicApi.categories,
+    enabled: open,
+    staleTime: 5 * 60_000,
+  });
+  const serviceCategories = useMemo(
     () =>
-      (services.data?.data || []).filter(
-        (service) => service.bookingMode !== "consultation_required",
+      (categories.data ?? []).filter((category) =>
+        category.appliesTo.includes("service"),
       ),
+    [categories.data],
+  );
+  const categoryName = useMemo(
+    () => new Map(serviceCategories.map((c) => [c._id, c.name])),
+    [serviceCategories],
+  );
+  const bookableServices = useMemo(
+    () => (services.data?.data ?? []).filter(isBookableOnline),
     [services.data],
   );
-  const selectedService = useMemo(
+  const visibleServices = bookableServices.filter(
+    (service) =>
+      categoryFilter === "all" || service.categoryId === categoryFilter,
+  );
+  const selectedServices = useMemo(
     () =>
-      services.data?.data.find((service) => service._id === serviceId) ||
-      (initialService?._id === serviceId ? initialService : undefined),
-    [services.data, serviceId, initialService],
+      selectedIds
+        .map(
+          (id) =>
+            bookableServices.find((service) => service._id === id) ||
+            (initialService?._id === id ? initialService : undefined),
+        )
+        .filter((service): service is Service => Boolean(service)),
+    [selectedIds, bookableServices, initialService],
   );
-  const availability = useQuery({
-    queryKey: ["public", "availability", branchId, serviceId, date],
-    queryFn: () => publicApi.availability({ branchId, serviceId, date }),
-    enabled: open && Boolean(branchId && serviceId && date),
-    staleTime: 20_000,
-    retry: 1,
-  });
 
-  useEffect(() => {
-    setSelectedStart(null);
-    setEmployeeId(null);
-  }, [branchId, serviceId, date]);
-
-  useEffect(() => {
-    idempotencyKey.current = crypto.randomUUID();
-  }, [branchId, serviceId, date, selectedStart, employeeId]);
-
-  // Merge every stylist's slots into one list of times; a time can be offered by several stylists.
-  const timeOptions = useMemo(() => {
-    const byTime = new Map<string, SelectedSlot[]>();
-    availability.data?.employees.forEach(({ employee, slots }) => {
-      slots.forEach((slot) =>
-        byTime.set(slot.startAt, [
-          ...(byTime.get(slot.startAt) || []),
-          { employee, slot },
-        ]),
-      );
-    });
-    return [...byTime.entries()].sort(
-      ([a], [b]) => new Date(a).getTime() - new Date(b).getTime(),
-    );
-  }, [availability.data]);
-  const optionsAtTime =
-    timeOptions.find(([start]) => start === selectedStart)?.[1] || [];
-  const chosen =
-    optionsAtTime.find((option) => option.employee.id === employeeId) ||
-    optionsAtTime[0] ||
-    null;
-
-  const timeZone = availability.data?.timeZone;
-  const price =
-    chosen?.slot.price ||
-    selectedService?.branchService?.priceOverride ||
-    selectedService?.price;
-  const variablePrice = Boolean(price && price.mode !== "fixed");
-  const estimate = estimateMinor(price);
-  const advance = advanceMinor(
-    selectedService?.branchService?.advancePolicyOverride ??
-      selectedService?.advancePolicy,
-    estimate,
-  );
-  const currency = price?.currency || "LKR";
+  const today = localDateInput();
   const maxDate = futureDate(
     business.data?.settings?.booking?.maximumAdvanceDays || 90,
   );
 
-  // Dates with free slots for the chosen service. Re-fetched whenever the service changes.
-  // Without a backend endpoint this resolves to null and every future date stays selectable.
-  const today = localDateInput();
-  const availableDatesQuery = useQuery({
-    queryKey: [
-      "public",
-      "available-dates",
-      branchId,
-      serviceId,
-      today,
-      maxDate,
-    ],
-    queryFn: () =>
-      publicApi.availableDates({
-        branchId,
-        serviceId,
-        from: today,
-        to: maxDate,
-      }),
-    // Off until the backend ships /public/availability/dates (set VITE_AVAILABLE_DATES_ENABLED=true then).
-    enabled:
-      import.meta.env.VITE_AVAILABLE_DATES_ENABLED === "true" &&
-      open &&
-      Boolean(branchId && serviceId) &&
-      step === 2,
-    staleTime: 60_000,
-    retry: false,
+  /* ---------- step 2: professionals ---------- */
+  // There is no public staff list, so the professionals offered for a service
+  // are read from its live availability over the next few days.
+  const discoveryDates = useMemo(
+    () => Array.from({ length: DISCOVERY_DAYS }, (_, i) => futureDate(i)),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [open],
+  );
+  const discovery = useQueries({
+    queries: selectedServices.flatMap((service) =>
+      discoveryDates.map((day) => ({
+        queryKey: ["public", "availability", branchId, service._id, day, ANY],
+        queryFn: () =>
+          publicApi.availability({
+            branchId,
+            serviceId: service._id,
+            date: day,
+          }),
+        enabled: open && step === 1 && Boolean(branchId),
+        staleTime: 5 * 60_000,
+        retry: false,
+      })),
+    ),
   });
-  const availableDates = useMemo(
-    () => (availableDatesQuery.data ? new Set(availableDatesQuery.data) : null),
-    [availableDatesQuery.data],
+  const discoveryLoading = discovery.some((query) => query.isLoading);
+  const professionalsFor = (serviceIndex: number): Professional[] => {
+    const found = new Map<string, Professional>();
+    discoveryDates.forEach((_, dayIndex) => {
+      discovery[
+        serviceIndex * DISCOVERY_DAYS + dayIndex
+      ]?.data?.employees.forEach(({ employee }) =>
+        found.set(employee.id, employee),
+      );
+    });
+    return [...found.values()].sort((a, b) => a.name.localeCompare(b.name));
+  };
+
+  /* ---------- steps 3 and 4: live availability ---------- */
+  const slotQueries = useQueries({
+    queries: selectedServices.map((service) => {
+      const pick = staffMap[service._id];
+      const employeeId = pick && pick !== ANY ? pick : undefined;
+      return {
+        queryKey: [
+          "public",
+          "availability",
+          branchId,
+          service._id,
+          date,
+          employeeId ?? ANY,
+        ],
+        queryFn: () =>
+          publicApi.availability({
+            branchId,
+            serviceId: service._id,
+            date,
+            ...(employeeId ? { employeeId } : {}),
+          }),
+        enabled: open && Boolean(branchId && date) && step >= 2,
+        staleTime: 20_000,
+        retry: 1,
+      };
+    }),
+  });
+  const slotsLoading = slotQueries.some((query) => query.isLoading);
+  const slotsError = slotQueries.find((query) => query.isError)?.error;
+  const timeZone = slotQueries[0]?.data?.timeZone;
+
+  // Services are done one after another: each next service must start when the
+  // previous one ends (or shortly after). Only complete chains are offered.
+  const chains = useMemo<Chain[]>(() => {
+    if (!selectedServices.length) return [];
+    if (slotQueries.length !== selectedServices.length) return [];
+    if (slotQueries.some((query) => !query.data)) return [];
+    const pools = slotQueries.map((query) =>
+      (query.data as Availability).employees.flatMap(({ employee, slots }) =>
+        slots.map((slot) => ({ employee, slot })),
+      ),
+    );
+    const byStart = new Map<string, Chain>();
+    for (const first of pools[0]) {
+      if (byStart.has(first.slot.startAt)) continue;
+      const items: ChainItem[] = [{ service: selectedServices[0], ...first }];
+      let complete = true;
+      for (let i = 1; i < selectedServices.length; i += 1) {
+        const previous = items[i - 1];
+        const previousEnd = new Date(previous.slot.endAt).getTime();
+        const candidates = pools[i]
+          .filter((candidate) => {
+            const gap =
+              new Date(candidate.slot.startAt).getTime() - previousEnd;
+            return gap >= 0 && gap <= MAX_GAP_MS;
+          })
+          .sort(
+            (a, b) =>
+              new Date(a.slot.startAt).getTime() -
+              new Date(b.slot.startAt).getTime(),
+          );
+        const next =
+          candidates.find(
+            (candidate) => candidate.employee.id === previous.employee.id,
+          ) ?? candidates[0];
+        if (!next) {
+          complete = false;
+          break;
+        }
+        items.push({ service: selectedServices[i], ...next });
+      }
+      if (complete) {
+        byStart.set(first.slot.startAt, {
+          startAt: first.slot.startAt,
+          endAt: items[items.length - 1].slot.endAt,
+          items,
+        });
+      }
+    }
+    return [...byStart.values()].sort(
+      (a, b) => new Date(a.startAt).getTime() - new Date(b.startAt).getTime(),
+    );
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [
+    selectedServices,
+    slotQueries.map((query) => query.dataUpdatedAt).join(),
+  ]);
+  const chosen =
+    chains.find((chain) => chain.startAt === selectedStart) ?? null;
+
+  // Optional "dates with free slots" endpoint (only when the backend ships it).
+  const availableDatesQueries = useQueries({
+    queries: selectedServices.map((service) => ({
+      queryKey: [
+        "public",
+        "available-dates",
+        branchId,
+        service._id,
+        today,
+        maxDate,
+      ],
+      queryFn: () =>
+        publicApi.availableDates({
+          branchId,
+          serviceId: service._id,
+          from: today,
+          to: maxDate,
+        }),
+      enabled:
+        import.meta.env.VITE_AVAILABLE_DATES_ENABLED === "true" &&
+        open &&
+        Boolean(branchId) &&
+        step === 2,
+      staleTime: 60_000,
+      retry: false,
+    })),
+  });
+  const availableDates = useMemo(() => {
+    if (!availableDatesQueries.length) return null;
+    const lists = availableDatesQueries.map((query) => query.data);
+    if (lists.some((list) => !list)) return null;
+    const [first, ...rest] = lists as string[][];
+    return new Set(
+      first.filter((day) => rest.every((list) => list.includes(day))),
+    );
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [availableDatesQueries.map((query) => query.dataUpdatedAt).join()]);
+
+  /* ---------- pricing ---------- */
+  const lines = (
+    chosen?.items ??
+    selectedServices.map((service) => ({
+      service,
+      slot: undefined as AvailabilitySlot | undefined,
+    }))
+  ).map((item) => ({
+    service: item.service,
+    price:
+      item.slot?.price ||
+      item.service.branchService?.priceOverride ||
+      item.service.price,
+  }));
+  const estimates = lines.map((line) => estimateMinor(line.price));
+  const totalMinor = estimates.reduce<number>((sum, v) => sum + (v ?? 0), 0);
+  const variablePrice = lines.some((line) => line.price.mode !== "fixed");
+  const advanceTotal = lines.reduce(
+    (sum, line, index) =>
+      sum +
+      advanceMinor(
+        line.service.branchService?.advancePolicyOverride ??
+          line.service.advancePolicy,
+        estimates[index],
+      ),
+    0,
+  );
+  const currency = lines[0]?.price.currency || "LKR";
+  const totalMinutes = selectedServices.reduce(
+    (sum, service) =>
+      sum +
+      durationMinutes(
+        service.branchService?.durationOverride || service.duration,
+      ),
+    0,
   );
 
+  /* ---------- details ---------- */
+  useEffect(() => {
+    if (!user) return;
+    setName((value) => value || user.name || "");
+    setPhone((value) => value || localPhone(user.phone));
+  }, [user]);
+
+  const nameValid = name.trim().length >= 2;
+  const phoneValid = /^\d{10}$/.test(phone);
+
+  useEffect(() => {
+    setSelectedStart(null);
+  }, [selectedIds, staffMap, date]);
+  useEffect(() => {
+    idempotencyKey.current = crypto.randomUUID();
+  }, [selectedIds, staffMap, date, selectedStart]);
   useEffect(() => {
     if (availableDates && date && !availableDates.has(date)) setDate("");
   }, [availableDates, date]);
 
+  const toggleService = (service: Service) => {
+    setSelectedIds((current) =>
+      current.includes(service._id)
+        ? current.filter((id) => id !== service._id)
+        : [...current, service._id],
+    );
+    setStaffMap((current) => {
+      const { [service._id]: _removed, ...rest } = current;
+      return rest;
+    });
+  };
+
   const createBooking = useMutation({
     mutationFn: async () => {
-      if (!chosen || !selectedService)
-        throw new Error("Choose an available time first.");
+      if (!chosen) throw new Error("Choose an available time first.");
+      const customerNote = [
+        `Customer: ${name.trim()}, Phone: ${phone}`,
+        note.trim() ? `Notes: ${note.trim()}` : "",
+      ]
+        .filter(Boolean)
+        .join(". ");
       return customerApi.createBooking(
         {
           branchId,
-          items: [
-            {
-              serviceId: selectedService._id,
-              employeeId: chosen.employee.id,
-              startAt: chosen.slot.startAt,
-            },
-          ],
-          ...(chosen.slot.price.mode !== "fixed"
+          items: chosen.items.map((item) => ({
+            serviceId: item.service._id,
+            employeeId: item.employee.id,
+            startAt: item.slot.startAt,
+          })),
+          ...(chosen.items.some((item) => item.slot.price.mode !== "fixed")
             ? { customerAcceptedVariablePricing: true as const }
             : {}),
-          ...(note.trim() ? { customerNote: note.trim() } : {}),
+          customerNote,
         },
         idempotencyKey.current,
       );
     },
     onSuccess: (booking) => {
-      setCreated(booking);
+      if (chosen) setCreated({ booking, chain: chosen, timeZone });
       void queryClient.invalidateQueries({
         queryKey: ["customer", "bookings"],
       });
-      void availability.refetch();
+      void queryClient.invalidateQueries({
+        queryKey: ["public", "availability"],
+      });
     },
   });
 
@@ -435,85 +671,98 @@ export function BookingDialog({
     onClose();
   };
 
-  const canContinue =
-    step === 1
-      ? Boolean(branchId && serviceId)
-      : step === 2
-        ? Boolean(date)
-        : step === 3
-          ? Boolean(chosen)
-          : true;
+  const dateHasNoTimes =
+    Boolean(date) &&
+    step >= 2 &&
+    !slotsLoading &&
+    !slotsError &&
+    chains.length === 0;
+
+  const canContinue = [
+    selectedServices.length > 0,
+    true,
+    Boolean(date) && !slotsLoading && !slotsError && chains.length > 0,
+    Boolean(chosen),
+    nameValid && phoneValid,
+    true,
+  ][step];
+  const confirmDisabled =
+    createBooking.isPending ||
+    !chosen ||
+    (variablePrice && !acceptVariablePrice);
+
   const goNext = () => {
     if (step === 4 && !user) return onLogin();
-    setStep((value) => Math.min(5, value + 1));
+    setStep((value) => Math.min(STEPS.length - 1, value + 1));
   };
-  const goBack = () => setStep((value) => Math.max(1, value - 1));
+  const goBack = () => setStep((value) => Math.max(0, value - 1));
 
   const primaryBtn =
-    "flex w-full items-center justify-center gap-2 rounded-2xl py-4 font-medium transition";
+    "flex w-full items-center justify-center gap-2 rounded-2xl py-3.5 font-medium transition";
   const enabledBtn = "bg-[#d4af37] text-black hover:bg-[#b8962a]";
   const disabledBtn = "cursor-not-allowed bg-zinc-900 text-zinc-600";
 
   if (!open) return null;
   return (
-    <div
-      className="fixed inset-0 z-[60] flex items-end justify-center bg-black/80 p-0 backdrop-blur-sm sm:items-center sm:p-4"
-      onMouseDown={dismiss}
-    >
+    // No click-outside dismiss: a half-finished booking must not be lost by accident.
+    <div className="fixed inset-0 z-[60] flex items-end justify-center bg-black/80 p-0 backdrop-blur-sm sm:items-center sm:p-4">
       <div
-        className="flex max-h-[94vh] w-full max-w-[34rem] flex-col rounded-t-3xl border border-zinc-800 bg-[#0f0f0f] p-6 shadow-2xl sm:rounded-3xl"
-        onMouseDown={(event) => event.stopPropagation()}
+        className="flex max-h-[94vh] w-full max-w-2xl flex-col rounded-t-3xl border border-zinc-800 bg-[#0e0e0e] p-5 shadow-2xl sm:rounded-2xl sm:p-6"
         role="dialog"
         aria-modal="true"
         aria-labelledby="booking-title"
       >
         <div className="flex shrink-0 items-center justify-between">
           <div className="flex items-center gap-2">
-            <Sparkles className="h-5 w-5 text-[#d4af37]" />
+            <Sparkles className="h-4 w-4 text-[#d4af37]" />
             <h2
               id="booking-title"
-              className="font-serif text-lg font-semibold text-white"
+              className="font-serif text-base font-semibold text-white"
             >
               Book Appointment
             </h2>
           </div>
           <button
             onClick={dismiss}
-            className="rounded-full p-2 text-zinc-500 hover:bg-zinc-800 hover:text-white"
+            className="rounded-lg p-1.5 text-zinc-500 hover:bg-zinc-800 hover:text-white"
             aria-label="Close"
           >
-            <X className="h-5 w-5" />
+            <X className="h-4 w-4" />
           </button>
         </div>
 
         {created ? (
-          <div className="py-8 text-center">
+          <div className="overflow-y-auto py-8 text-center">
             <div className="mx-auto flex h-20 w-20 items-center justify-center rounded-full border border-emerald-500/50 bg-emerald-500/10">
               <CheckCircle2 className="h-10 w-10 text-emerald-400" />
             </div>
             <h3 className="mt-5 font-serif text-2xl text-white">
               Your booking is{" "}
-              {created.status === "pending_advance"
+              {created.booking.status === "pending_advance"
                 ? "being held"
-                : "confirmed"}
+                : created.booking.status === "requested"
+                  ? "requested"
+                  : "confirmed"}
             </h3>
             <p className="mt-2 text-zinc-400">
               Reference{" "}
               <span className="font-mono text-[#d4af37]">
-                {created.reference}
+                {created.booking.reference}
               </span>
             </p>
-            <div className="mx-auto mt-6 max-w-sm rounded-2xl border border-zinc-800 bg-black p-5 text-left text-sm">
-              <p className="text-white">
-                {created.items[0]?.serviceSnapshot?.name ||
-                  selectedService?.name}
-              </p>
-              <p className="mt-1 text-zinc-400">
-                {formatLongDate(created.startAt, timeZone)} ·{" "}
-                {formatTime(created.startAt, timeZone)}
-              </p>
-              {created.status === "pending_advance" && (
-                <p className="mt-3 rounded-lg bg-amber-500/10 px-3 py-2 text-amber-300">
+            <div className="mx-auto mt-6 max-w-sm space-y-3 rounded-2xl border border-zinc-800 bg-black p-5 text-left text-sm">
+              {created.chain.items.map((item) => (
+                <div key={item.service._id}>
+                  <p className="text-white">{item.service.name}</p>
+                  <p className="mt-0.5 text-zinc-400">
+                    {formatLongDate(item.slot.startAt, created.timeZone)} ·{" "}
+                    {formatTime(item.slot.startAt, created.timeZone)} ·{" "}
+                    {item.employee.name}
+                  </p>
+                </div>
+              ))}
+              {created.booking.status === "pending_advance" && (
+                <p className="rounded-lg bg-amber-500/10 px-3 py-2 text-amber-300">
                   An advance is required. Complete it before the hold expires
                   from your account.
                 </p>
@@ -529,16 +778,14 @@ export function BookingDialog({
         ) : (
           <>
             <Stepper step={step} />
-            <div className="mt-7 shrink-0 text-center">
-              <h3 className="font-serif text-2xl font-semibold text-white">
-                {STEP_TEXT[step]?.title ?? "Book Appointment"}
+            <div className="mb-4 mt-4 shrink-0 text-center">
+              <h3 className="font-serif text-base font-semibold text-white">
+                {STEPS[step]}
               </h3>
-              <p className="mt-1 text-sm text-zinc-500">
-                {STEP_TEXT[step]?.subtitle ?? "Complete your booking"}
-              </p>
+              <p className="mt-0.5 text-xs text-zinc-400">{DESCS[step]}</p>
             </div>
 
-            <div className="mt-6 min-h-0 flex-1 overflow-y-auto pr-1">
+            <div className="min-h-[280px] min-h-0 flex-1 overflow-y-auto pr-0.5">
               {business.isLoading ? (
                 <LoadingBlock label="Loading booking options" />
               ) : business.isError ? (
@@ -553,56 +800,107 @@ export function BookingDialog({
                 />
               ) : (
                 <>
-                  {step === 1 && (
-                    <div className="space-y-4">
-                      {services.isLoading ? (
-                        <LoadingBlock label="Loading services" />
-                      ) : services.isError ? (
-                        <ErrorBlock
-                          error={services.error}
-                          onRetry={() => void services.refetch()}
-                        />
-                      ) : !bookableServices.length ? (
-                        <EmptyState
-                          title="No services available"
-                          message="No services can be booked online at this branch right now."
-                        />
-                      ) : (
-                        <div className="grid grid-cols-2 gap-3">
-                          {bookableServices.map((service) => {
-                            const active = service._id === serviceId;
+                  {/* Step 0: Choose Services */}
+                  {step === 0 &&
+                    (services.isLoading ? (
+                      <LoadingBlock label="Loading services" />
+                    ) : services.isError ? (
+                      <ErrorBlock
+                        error={services.error}
+                        onRetry={() => void services.refetch()}
+                      />
+                    ) : !bookableServices.length ? (
+                      <EmptyState
+                        title="No services available"
+                        message="No services can be booked online right now."
+                      />
+                    ) : (
+                      <div>
+                        {serviceCategories.length > 0 && (
+                          <div className="mb-3 flex items-center gap-1.5 overflow-x-auto pb-2 text-xs">
+                            {[
+                              { id: "all", name: "All Categories" },
+                              ...serviceCategories.map((c) => ({
+                                id: c._id,
+                                name: c.name,
+                              })),
+                            ].map((category) => (
+                              <button
+                                key={category.id}
+                                type="button"
+                                onClick={() => setCategoryFilter(category.id)}
+                                className={`whitespace-nowrap rounded-lg px-3 py-1.5 font-medium transition ${
+                                  categoryFilter === category.id
+                                    ? "bg-[#d4af37] font-semibold text-black"
+                                    : "border border-zinc-800 bg-zinc-900 text-zinc-400 hover:text-white"
+                                }`}
+                              >
+                                {category.name}
+                              </button>
+                            ))}
+                          </div>
+                        )}
+                        {selectedServices.length > 0 && (
+                          <p className="mb-2 text-xs font-medium text-[#d4af37]">
+                            {selectedServices.length} service
+                            {selectedServices.length > 1 ? "s" : ""} selected
+                            {totalMinor > 0 &&
+                              ` — ${variablePrice ? "from " : ""}${formatMoney(totalMinor, currency)} total`}
+                          </p>
+                        )}
+                        <div className="grid max-h-[50vh] grid-cols-1 gap-2.5 overflow-y-auto pr-0.5 sm:grid-cols-2">
+                          {visibleServices.map((service) => {
+                            const isSelected = selectedIds.includes(
+                              service._id,
+                            );
                             return (
                               <button
                                 key={service._id}
-                                onClick={() => setServiceId(service._id)}
-                                aria-pressed={active}
-                                className={`overflow-hidden rounded-2xl border bg-zinc-950 text-left transition ${active ? "border-[#d4af37] ring-1 ring-[#d4af37]" : "border-zinc-800 hover:border-zinc-600"}`}
+                                type="button"
+                                onClick={() => toggleService(service)}
+                                aria-pressed={isSelected}
+                                className={`flex items-center justify-between rounded-xl border p-3 text-left transition-all ${
+                                  isSelected
+                                    ? "border-[#d4af37] bg-[#d4af37]/10"
+                                    : "border-zinc-800 bg-[#141414] hover:border-zinc-600"
+                                }`}
                               >
-                                {service.imageUrl ? (
-                                  <img
-                                    src={service.imageUrl}
-                                    alt=""
-                                    loading="lazy"
-                                    className="h-24 w-full object-cover"
-                                  />
-                                ) : (
-                                  <div className="flex h-24 items-center justify-center bg-gradient-to-br from-zinc-900 via-zinc-950 to-black">
-                                    <Scissors className="h-7 w-7 text-[#d4af37]/70" />
+                                <div className="min-w-0 pr-2">
+                                  <div className="flex flex-wrap items-center gap-1.5">
+                                    <p
+                                      className={`text-xs font-semibold ${isSelected ? "text-[#d4af37]" : "text-white"}`}
+                                    >
+                                      {service.name}
+                                    </p>
+                                    {service.targetClientGender !== "all" && (
+                                      <span
+                                        className={`rounded px-1.5 text-[9px] font-semibold ${
+                                          service.targetClientGender === "male"
+                                            ? "border border-blue-500/20 bg-blue-500/10 text-blue-400"
+                                            : "border border-pink-500/20 bg-pink-500/10 text-pink-400"
+                                        }`}
+                                      >
+                                        {service.targetClientGender === "male"
+                                          ? "Male Only"
+                                          : "Female Only"}
+                                      </span>
+                                    )}
                                   </div>
-                                )}
-                                <div className="p-3">
-                                  <p className="text-sm font-semibold text-white">
-                                    {service.name}
-                                  </p>
-                                  <div className="mt-1.5 flex items-center justify-between gap-2">
-                                    <span className="text-xs text-zinc-500">
+                                  <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-zinc-500">
+                                    <span className="text-[11px] text-zinc-400">
+                                      {categoryName.get(service.categoryId) ||
+                                        "General"}
+                                    </span>
+                                    <span>•</span>
+                                    <span>
                                       {formatDuration(
                                         service.branchService
                                           ?.durationOverride ||
                                           service.duration,
                                       )}
                                     </span>
-                                    <span className="text-right text-sm font-semibold text-[#d4af37]">
+                                    <span>•</span>
+                                    <span className="text-[#d4af37]">
                                       {formatPrice(
                                         service.branchService?.priceOverride ||
                                           service.price,
@@ -610,90 +908,225 @@ export function BookingDialog({
                                     </span>
                                   </div>
                                 </div>
+                                <span
+                                  className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full border ${isSelected ? "border-[#d4af37] bg-[#d4af37]" : "border-zinc-700"}`}
+                                >
+                                  {isSelected && (
+                                    <Check className="h-3 w-3 text-black" />
+                                  )}
+                                </span>
                               </button>
                             );
                           })}
                         </div>
+                      </div>
+                    ))}
+
+                  {/* Step 1: Select Professional */}
+                  {step === 1 && (
+                    <div className="max-h-[50vh] space-y-4 overflow-y-auto pr-0.5">
+                      {discoveryLoading && (
+                        <p className="text-center text-xs text-zinc-500">
+                          Loading professionals…
+                        </p>
                       )}
+                      {selectedServices.map((service, serviceIndex) => {
+                        const picked = staffMap[service._id] ?? ANY;
+                        const professionals = professionalsFor(serviceIndex);
+                        return (
+                          <div
+                            key={service._id}
+                            className="space-y-2.5 rounded-xl border border-zinc-800 bg-zinc-950/60 p-3.5"
+                          >
+                            <div className="border-b border-zinc-800/80 pb-2">
+                              <p className="text-xs font-bold uppercase tracking-wider text-white">
+                                {service.name}
+                              </p>
+                              <p className="text-[11px] text-zinc-400">
+                                {categoryName.get(service.categoryId) ||
+                                  "General"}{" "}
+                                •{" "}
+                                {formatDuration(
+                                  service.branchService?.durationOverride ||
+                                    service.duration,
+                                )}{" "}
+                                •{" "}
+                                <span className="text-[#d4af37]">
+                                  {formatPrice(
+                                    service.branchService?.priceOverride ||
+                                      service.price,
+                                  )}
+                                </span>
+                              </p>
+                            </div>
+                            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                              {[
+                                {
+                                  id: ANY,
+                                  name: "Any professional",
+                                  avatarUrl: undefined as string | undefined,
+                                },
+                                ...professionals.map((p) => ({
+                                  id: p.id,
+                                  name: p.name,
+                                  avatarUrl: p.avatarUrl,
+                                })),
+                              ].map((professional) => {
+                                const isPicked = picked === professional.id;
+                                return (
+                                  <button
+                                    key={professional.id}
+                                    type="button"
+                                    aria-pressed={isPicked}
+                                    onClick={() =>
+                                      setStaffMap((current) => ({
+                                        ...current,
+                                        [service._id]: professional.id,
+                                      }))
+                                    }
+                                    className={`flex flex-col items-center gap-2 rounded-xl border p-3 text-center transition-all ${
+                                      isPicked
+                                        ? "border-[#d4af37] bg-[#d4af37]/10"
+                                        : "border-zinc-800 bg-[#141414] hover:border-zinc-600"
+                                    }`}
+                                  >
+                                    <span
+                                      className={`flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-full border text-xs font-bold ${
+                                        isPicked
+                                          ? "border-[#d4af37] bg-[#d4af37] text-black"
+                                          : "border-zinc-800 bg-zinc-800 text-white"
+                                      }`}
+                                    >
+                                      {professional.avatarUrl ? (
+                                        <img
+                                          src={professional.avatarUrl}
+                                          alt={professional.name}
+                                          className="h-full w-full object-cover"
+                                        />
+                                      ) : professional.id === ANY ? (
+                                        <Scissors className="h-4 w-4" />
+                                      ) : (
+                                        initials(professional.name)
+                                      )}
+                                    </span>
+                                    <span className="w-full truncate px-1 text-xs font-semibold text-white">
+                                      {professional.name}
+                                    </span>
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          </div>
+                        );
+                      })}
                     </div>
                   )}
 
+                  {/* Step 2: Pick a Date */}
                   {step === 2 && (
-                    <CalendarPicker
-                      value={date}
-                      min={today}
-                      max={maxDate}
-                      available={availableDates}
-                      checking={availableDatesQuery.isFetching}
-                      onChange={setDate}
-                    />
+                    <div>
+                      <DatePicker
+                        value={date}
+                        min={today}
+                        max={maxDate}
+                        available={availableDates}
+                        checking={availableDatesQueries.some(
+                          (q) => q.isFetching,
+                        )}
+                        onChange={setDate}
+                      />
+                      <div className="mt-3.5 border-t border-zinc-800 pt-3 text-[11px] text-zinc-400">
+                        {slotsLoading && (
+                          <span>Checking live availability…</span>
+                        )}
+                        {slotsError !== undefined && slotsError !== null && (
+                          <span className="text-red-300">
+                            {apiErrorMessage(slotsError)}
+                          </span>
+                        )}
+                        {dateHasNoTimes && (
+                          <span className="text-amber-300">
+                            No times are available on this date for the selected
+                            services and professionals. Choose another date
+                            {selectedServices.length > 1
+                              ? " or select fewer services."
+                              : "."}
+                          </span>
+                        )}
+                        {date &&
+                          !slotsLoading &&
+                          !dateHasNoTimes &&
+                          !slotsError && (
+                            <span className="font-medium text-[#d4af37]">
+                              {chains.length} time
+                              {chains.length === 1 ? "" : "s"} available
+                            </span>
+                          )}
+                      </div>
+                    </div>
                   )}
 
+                  {/* Step 3: Select Time */}
                   {step === 3 &&
-                    (availability.isLoading ? (
+                    (slotsLoading ? (
                       <LoadingBlock label="Checking live availability" />
-                    ) : availability.isError ? (
+                    ) : slotsError ? (
                       <ErrorBlock
-                        error={availability.error}
-                        onRetry={() => void availability.refetch()}
+                        error={slotsError}
+                        onRetry={() =>
+                          void Promise.all(slotQueries.map((q) => q.refetch()))
+                        }
                       />
-                    ) : !timeOptions.length ? (
+                    ) : !chains.length ? (
                       <EmptyState
                         title="No times on this date"
                         message="Go back and choose another date."
                       />
                     ) : (
-                      <div className="space-y-5">
-                        <div className="grid grid-cols-3 gap-3">
-                          {timeOptions.map(([start]) => {
-                            const active = start === selectedStart;
+                      <div>
+                        <div className="mb-3 flex flex-col justify-between gap-2 rounded-xl border border-zinc-800/80 bg-zinc-950/70 p-3 text-xs sm:flex-row sm:items-center">
+                          <div className="flex items-center gap-2">
+                            <Clock3 className="h-4 w-4 shrink-0 text-[#d4af37]" />
+                            <span className="text-zinc-300">
+                              Total Required Time:{" "}
+                              <strong className="text-white">
+                                {totalMinutes} mins
+                              </strong>{" "}
+                              ({selectedServices.length} service
+                              {selectedServices.length > 1 ? "s" : ""})
+                            </span>
+                          </div>
+                          {chosen && (
+                            <span className="w-fit rounded-lg border border-[#d4af37]/20 bg-[#d4af37]/10 px-2.5 py-1 text-xs font-semibold text-[#d4af37]">
+                              Slot: {formatTime(chosen.startAt, timeZone)} —{" "}
+                              {formatTime(chosen.endAt, timeZone)}
+                            </span>
+                          )}
+                        </div>
+                        <div className="mb-3 grid max-h-[50vh] grid-cols-2 gap-2 overflow-y-auto pr-0.5 sm:grid-cols-3 md:grid-cols-4">
+                          {chains.map((chain) => {
+                            const active = chain.startAt === selectedStart;
                             return (
                               <button
-                                key={start}
-                                onClick={() => {
-                                  setSelectedStart(start);
-                                  setEmployeeId(null);
-                                }}
+                                key={chain.startAt}
+                                type="button"
+                                onClick={() => setSelectedStart(chain.startAt)}
                                 aria-pressed={active}
-                                className={`rounded-xl border px-2 py-3.5 text-sm font-semibold transition ${active ? "border-[#d4af37] bg-[#d4af37] text-black" : "border-zinc-800 bg-zinc-900/60 text-white hover:border-zinc-600"}`}
+                                className={`rounded-xl border px-2 py-2.5 text-xs font-semibold transition-all ${
+                                  active
+                                    ? "border-[#d4af37] bg-[#d4af37] text-black"
+                                    : "border-emerald-400/25 bg-emerald-400/10 text-emerald-300 hover:border-emerald-400/60"
+                                }`}
                               >
-                                {formatTime(start, timeZone)}
+                                {formatTime(chain.startAt, timeZone)}
                               </button>
                             );
                           })}
                         </div>
-                        {optionsAtTime.length > 1 && (
-                          <div>
-                            <p className={fieldLabel}>Stylist</p>
-                            <div className="flex flex-wrap gap-2">
-                              {optionsAtTime.map(({ employee }) => (
-                                <button
-                                  key={employee.id}
-                                  onClick={() => setEmployeeId(employee.id)}
-                                  aria-pressed={
-                                    chosen?.employee.id === employee.id
-                                  }
-                                  className={`rounded-full border px-4 py-2 text-sm ${chosen?.employee.id === employee.id ? "border-[#d4af37] bg-[#d4af37]/10 text-[#d4af37]" : "border-zinc-800 text-zinc-300 hover:border-zinc-600"}`}
-                                >
-                                  {employee.name}
-                                </button>
-                              ))}
-                            </div>
-                          </div>
-                        )}
-                        <div className="flex items-center justify-center gap-5 text-xs text-zinc-500">
-                          <span className="flex items-center gap-2">
-                            <span className="h-3.5 w-3.5 rounded bg-zinc-800" />
-                            Available
-                          </span>
-                          <span className="flex items-center gap-2">
-                            <span className="h-3.5 w-3.5 rounded bg-[#d4af37]" />
-                            Selected
-                          </span>
-                        </div>
                       </div>
                     ))}
 
+                  {/* Step 4: Your Details (no customer selection) */}
                   {step === 4 && (
                     <div className="space-y-5">
                       <div>
@@ -704,10 +1137,14 @@ export function BookingDialog({
                           <UserRound className="absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-500" />
                           <input
                             id="booking-name"
-                            readOnly
-                            value={user?.name ?? ""}
-                            placeholder="Sign in to fill your name"
-                            className={`${fieldInput} text-zinc-300`}
+                            value={name}
+                            maxLength={70}
+                            autoComplete="name"
+                            onChange={(event) =>
+                              setName(event.target.value.replace(/[<>{}]/g, ""))
+                            }
+                            placeholder="Your full name"
+                            className={fieldInput}
                           />
                         </div>
                       </div>
@@ -720,21 +1157,32 @@ export function BookingDialog({
                           <Phone className="absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-500" />
                           <input
                             id="booking-phone"
-                            readOnly
-                            value={user?.phone ?? ""}
-                            placeholder={
-                              user
-                                ? "Not set on your account"
-                                : "Sign in to fill your number"
+                            value={phone}
+                            inputMode="numeric"
+                            autoComplete="tel"
+                            maxLength={10}
+                            onChange={(event) =>
+                              setPhone(
+                                event.target.value
+                                  .replace(/\D/g, "")
+                                  .slice(0, 10),
+                              )
                             }
-                            className={`${fieldInput} text-zinc-300`}
+                            placeholder="e.g. 0771234567"
+                            className={fieldInput}
                           />
                         </div>
-                        <p className="mt-2 text-xs text-zinc-600">
-                          {user
-                            ? "Name and number come from your account."
-                            : "You need an account to confirm a booking."}
-                        </p>
+                        {phone && !phoneValid && (
+                          <p className="mt-2 text-xs text-red-300">
+                            Enter a 10-digit mobile number, such as 0771234567.
+                          </p>
+                        )}
+                        {!user && (
+                          <p className="mt-2 text-xs text-zinc-600">
+                            You will be asked to sign in before reviewing your
+                            booking.
+                          </p>
+                        )}
                       </div>
                       <div>
                         <label htmlFor="booking-note" className={fieldLabel}>
@@ -747,7 +1195,7 @@ export function BookingDialog({
                           <FileText className="absolute left-4 top-4 h-4 w-4 text-zinc-500" />
                           <textarea
                             id="booking-note"
-                            maxLength={2000}
+                            maxLength={1800}
                             rows={3}
                             value={note}
                             onChange={(event) => setNote(event.target.value)}
@@ -759,29 +1207,49 @@ export function BookingDialog({
                     </div>
                   )}
 
-                  {step === 5 && chosen && selectedService && (
+                  {/* Step 5: Review & Confirm */}
+                  {step === 5 && chosen && (
                     <div className="space-y-4">
                       <div className="overflow-hidden rounded-2xl border border-[#d4af37]/30">
                         <p className="bg-[#d4af37]/10 px-5 py-3 text-xs font-semibold uppercase tracking-wider text-[#d4af37]">
                           Appointment summary
                         </p>
                         {[
-                          ["Service", selectedService.name],
+                          ["Customer", name.trim()],
+                          ["Mobile", phone],
+                          ["Date", formatLongDate(chosen.startAt, timeZone)],
                           [
-                            "Date",
-                            formatLongDate(chosen.slot.startAt, timeZone),
+                            "Time",
+                            `${formatTime(chosen.startAt, timeZone)} — ${formatTime(chosen.endAt, timeZone)}`,
                           ],
-                          ["Time", formatTime(chosen.slot.startAt, timeZone)],
-                          ["Duration", formatDuration(chosen.slot.duration)],
-                          ["Stylist", chosen.employee.name],
                         ].map(([label, value]) => (
                           <div
                             key={label}
-                            className="flex items-center justify-between gap-4 border-t border-zinc-900 px-5 py-3.5 text-sm"
+                            className="flex items-center justify-between gap-4 border-t border-zinc-900 px-5 py-3 text-sm"
                           >
                             <span className="text-zinc-500">{label}</span>
                             <span className="text-right font-semibold text-white">
                               {value}
+                            </span>
+                          </div>
+                        ))}
+                        {chosen.items.map((item) => (
+                          <div
+                            key={item.service._id}
+                            className="flex items-center justify-between gap-4 border-t border-zinc-900 px-5 py-3 text-sm"
+                          >
+                            <div>
+                              <p className="font-semibold text-white">
+                                {item.service.name}
+                              </p>
+                              <p className="text-xs text-zinc-500">
+                                {formatTime(item.slot.startAt, timeZone)} ·{" "}
+                                {formatDuration(item.slot.duration)} ·{" "}
+                                {item.employee.name}
+                              </p>
+                            </div>
+                            <span className="font-mono text-[#d4af37]">
+                              {formatPrice(item.slot.price)}
                             </span>
                           </div>
                         ))}
@@ -790,35 +1258,37 @@ export function BookingDialog({
                         <p className="bg-zinc-900/60 px-5 py-3 text-xs font-semibold uppercase tracking-wider text-zinc-500">
                           Payment
                         </p>
-                        <div className="flex items-center justify-between border-t border-zinc-900 px-5 py-3.5 text-sm">
+                        <div className="flex items-center justify-between border-t border-zinc-900 px-5 py-3 text-sm">
                           <span className="text-zinc-500">Total Price</span>
                           <span className="font-mono font-semibold text-white">
-                            {price ? formatPrice(price) : "-"}
+                            {totalMinor > 0
+                              ? `${variablePrice ? "From " : ""}${formatMoney(totalMinor, currency)}`
+                              : "Price on consultation"}
                           </span>
                         </div>
-                        <div className="flex items-center justify-between border-t border-zinc-900 px-5 py-3.5 text-sm">
+                        <div className="flex items-center justify-between border-t border-zinc-900 px-5 py-3 text-sm">
                           <span className="text-zinc-500">Advance Now</span>
                           <span className="font-mono font-semibold text-[#d4af37]">
-                            {advance > 0
-                              ? formatMoney(advance, currency)
+                            {advanceTotal > 0
+                              ? formatMoney(advanceTotal, currency)
                               : "None required"}
                           </span>
                         </div>
-                        <div className="flex items-center justify-between border-t border-zinc-900 px-5 py-3.5 text-sm">
+                        <div className="flex items-center justify-between border-t border-zinc-900 px-5 py-3 text-sm">
                           <span className="text-zinc-500">
                             Remaining at Salon
                           </span>
                           <span className="font-mono font-semibold text-white">
-                            {price?.mode === "fixed" && estimate !== undefined
+                            {!variablePrice && totalMinor > 0
                               ? formatMoney(
-                                  Math.max(estimate - advance, 0),
+                                  Math.max(totalMinor - advanceTotal, 0),
                                   currency,
                                 )
                               : "Confirmed at salon"}
                           </span>
                         </div>
                       </div>
-                      {advance > 0 && (
+                      {advanceTotal > 0 && (
                         <p className="text-xs text-zinc-500">
                           The advance is paid from your account after booking,
                           before the hold expires.
@@ -852,17 +1322,13 @@ export function BookingDialog({
               )}
             </div>
 
-            <div className="mt-6 shrink-0">
-              {step === 5 ? (
+            <div className="mt-5 shrink-0">
+              {step === STEPS.length - 1 ? (
                 <div className="space-y-3">
                   <button
-                    disabled={
-                      createBooking.isPending ||
-                      !chosen ||
-                      (variablePrice && !acceptVariablePrice)
-                    }
+                    disabled={confirmDisabled}
                     onClick={() => createBooking.mutate()}
-                    className={`${primaryBtn} ${createBooking.isPending || !chosen || (variablePrice && !acceptVariablePrice) ? disabledBtn : enabledBtn}`}
+                    className={`${primaryBtn} ${confirmDisabled ? disabledBtn : enabledBtn}`}
                   >
                     {createBooking.isPending ? (
                       <LoaderCircle className="h-4 w-4 animate-spin" />
@@ -873,7 +1339,7 @@ export function BookingDialog({
                   </button>
                   <button
                     onClick={goBack}
-                    className="flex w-full items-center justify-center gap-2 rounded-2xl border border-zinc-800 py-3.5 text-zinc-400 hover:text-white"
+                    className="flex w-full items-center justify-center gap-2 rounded-2xl border border-zinc-800 py-3 text-zinc-400 hover:text-white"
                   >
                     <ChevronLeft className="h-4 w-4" />
                     Edit Details
@@ -881,10 +1347,10 @@ export function BookingDialog({
                 </div>
               ) : (
                 <div className="flex gap-3">
-                  {step > 1 && (
+                  {step > 0 && (
                     <button
                       onClick={goBack}
-                      className="flex items-center gap-2 rounded-2xl border border-zinc-800 px-6 py-4 font-medium text-zinc-300 hover:border-zinc-600"
+                      className="flex items-center gap-2 rounded-2xl border border-zinc-800 px-6 py-3.5 font-medium text-zinc-300 hover:border-zinc-600"
                     >
                       <ChevronLeft className="h-4 w-4" />
                       Back
