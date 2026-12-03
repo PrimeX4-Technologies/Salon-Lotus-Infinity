@@ -6,6 +6,7 @@ interface ImportMetaEnv {
   readonly VITE_AUTH_CSRF_COOKIE_NAME?: string;
   readonly VITE_BASE_PATH?: string;
   readonly VITE_STAFF_APP_URL?: string;
+  readonly VITE_AVAILABLE_DATES_ENABLED?: string;
 }
 
 interface ImportMeta {

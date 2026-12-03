@@ -97,11 +97,11 @@ export default function App() {
           {business.data?.profile.name || "Salon Lotus Infinity"}
         </p>
         <p className="mt-1 text-sm text-zinc-600">
-          Online discovery and appointments
+          Where Beauty Meets Perfection
         </p>
         <p className="mt-5 text-xs text-zinc-700">
           © {new Date().getFullYear()}{" "}
-          {business.data?.profile.name || "Salon Lotus Infinity"}. All rights
+          {business.data?.profile.name || "PrimeX4 Technologies"}. All rights
           reserved.
         </p>
       </footer>
