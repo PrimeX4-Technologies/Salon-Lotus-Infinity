@@ -118,7 +118,7 @@ const whatsappUrl = (phone: string): string => {
 };
 
 // Opening hours from the Figma design. The API has no opening-hours field yet, so confirm these before launch.
-const salonHours = "Mon–Sat: 9:00 AM–8:00 PM · Sun: 10:00 AM–6:00 PM";
+const salonHours = "Mon - Sun: 9:00 AM - 9:00 PM";
 
 interface ContactItem {
   icon: typeof Phone;
@@ -160,7 +160,7 @@ export function HomePage({ onBook, onInquire }: HomePageProps) {
     {
       icon: Phone,
       label: "Phone",
-      value: contactPhone || "+1(234) 567-890",
+      value: contactPhone || "077 280 2413",
       href: contactPhone
         ? `tel:${contactPhone.replace(/[^\d+]/g, "")}`
         : undefined,
@@ -168,14 +168,14 @@ export function HomePage({ onBook, onInquire }: HomePageProps) {
     {
       icon: MessageCircle,
       label: "WhatsApp",
-      value: contactPhone || "+1(234) 567-890",
+      value: contactPhone || "077 280 2413",
       href: contactPhone ? whatsappUrl(contactPhone) : undefined,
       external: true,
     },
     {
       icon: MapPin,
       label: "Address",
-      value: contactAddress || "123 Luxury Street, Beauty District, New York, NY 10001",
+      value: contactAddress || "11/A, main street, Pugoda, Sri Lanka",
       href: mapsUrl,
       external: true,
     },
