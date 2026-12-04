@@ -473,14 +473,23 @@ export function BookingDialog({
       ),
     );
     const byStart = new Map<string, Chain>();
-    for (const first of pools[0]) {
+    const firstService = selectedServices[0];
+    const firstPool = pools[0];
+    if (!firstService || !firstPool) return [];
+    for (const first of firstPool) {
       if (byStart.has(first.slot.startAt)) continue;
-      const items: ChainItem[] = [{ service: selectedServices[0], ...first }];
+      const items: ChainItem[] = [{ service: firstService, ...first }];
       let complete = true;
       for (let i = 1; i < selectedServices.length; i += 1) {
-        const previous = items[i - 1];
+        const service = selectedServices[i];
+        const pool = pools[i];
+        const previous = items[items.length - 1];
+        if (!service || !pool || !previous) {
+          complete = false;
+          break;
+        }
         const previousEnd = new Date(previous.slot.endAt).getTime();
-        const candidates = pools[i]
+        const candidates = pool
           .filter((candidate) => {
             const gap =
               new Date(candidate.slot.startAt).getTime() - previousEnd;
@@ -499,12 +508,13 @@ export function BookingDialog({
           complete = false;
           break;
         }
-        items.push({ service: selectedServices[i], ...next });
+        items.push({ service, ...next });
       }
-      if (complete) {
+      const last = items[items.length - 1];
+      if (complete && last) {
         byStart.set(first.slot.startAt, {
           startAt: first.slot.startAt,
-          endAt: items[items.length - 1].slot.endAt,
+          endAt: last.slot.endAt,
           items,
         });
       }
@@ -552,6 +562,7 @@ export function BookingDialog({
     const lists = availableDatesQueries.map((query) => query.data);
     if (lists.some((list) => !list)) return null;
     const [first, ...rest] = lists as string[][];
+    if (!first) return null;
     return new Set(
       first.filter((day) => rest.every((list) => list.includes(day))),
     );
