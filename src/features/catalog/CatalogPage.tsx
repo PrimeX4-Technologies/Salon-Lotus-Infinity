@@ -11,6 +11,7 @@ import {
 } from "../../components/AsyncState";
 import { Dropdown } from "../../components/Dropdown";
 import { PackageCard, ProductCard, ServiceCard } from "./CatalogCards";
+import { PackageDetailsDialog } from "./PackageDetailsDialog";
 
 type Tab = "services" | "products" | "packages";
 
@@ -26,6 +27,7 @@ export function CatalogPage({
   const [searchInput, setSearchInput] = useState("");
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(1);
+  const [viewPackage, setViewPackage] = useState<ServicePackage | null>(null);
 
   const categories = useQuery({
     queryKey: ["public", "categories"],
@@ -177,7 +179,7 @@ export function CatalogPage({
                   <PackageCard
                     key={servicePackage._id}
                     servicePackage={servicePackage}
-                    onInquire={onInquire}
+                    onView={setViewPackage}
                   />
                 ))}
             </div>
@@ -205,6 +207,14 @@ export function CatalogPage({
           </>
         )}
       </div>
+      <PackageDetailsDialog
+        servicePackage={viewPackage}
+        onClose={() => setViewPackage(null)}
+        onRequest={(servicePackage) => {
+          setViewPackage(null);
+          onInquire(servicePackage);
+        }}
+      />
     </main>
   );
 }

@@ -184,6 +184,11 @@ export interface ServicePackage {
   minimumPartySize: number;
   maximumPartySize?: number | null;
   allowsOffsite: boolean;
+  serviceComponents?: Array<{
+    serviceId: string;
+    quantity: number;
+    isOptional?: boolean;
+  }>;
   price: PricePresentation;
   advancePolicy?: AdvancePolicy | null;
   isPublished: boolean;
