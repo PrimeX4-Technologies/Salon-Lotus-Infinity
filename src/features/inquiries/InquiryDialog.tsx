@@ -48,8 +48,9 @@ export function InquiryDialog({
         ...(kind === "service" ? { serviceIds: [item._id] } : {}),
         ...(kind === "product" ? { productIds: [item._id] } : {}),
         ...(kind === "package" ? { packageId: item._id } : {}),
-        preferredDateFrom: dateFrom,
-        preferredDateTo: dateTo,
+        ...(kind !== "package"
+          ? { preferredDateFrom: dateFrom, preferredDateTo: dateTo }
+          : {}),
         partySize,
         offsite,
         ...(offsite ? { venueAddress: venueAddress.trim() } : {}),
@@ -115,28 +116,30 @@ export function InquiryDialog({
           </div>
         ) : (
           <div className="mt-6 space-y-4">
-            <div className="grid grid-cols-2 gap-3">
-              <label className="text-sm text-zinc-300">
-                From
-                <input
-                  type="date"
-                  min={localDateInput()}
-                  value={dateFrom}
-                  onChange={(event) => setDateFrom(event.target.value)}
-                  className="mt-1.5 w-full rounded-xl border border-zinc-800 bg-black px-3 py-2.5 text-white"
-                />
-              </label>
-              <label className="text-sm text-zinc-300">
-                To
-                <input
-                  type="date"
-                  min={dateFrom}
-                  value={dateTo}
-                  onChange={(event) => setDateTo(event.target.value)}
-                  className="mt-1.5 w-full rounded-xl border border-zinc-800 bg-black px-3 py-2.5 text-white"
-                />
-              </label>
-            </div>
+            {kind !== "package" && (
+              <div className="grid grid-cols-2 gap-3">
+                <label className="text-sm text-zinc-300">
+                  From
+                  <input
+                    type="date"
+                    min={localDateInput()}
+                    value={dateFrom}
+                    onChange={(event) => setDateFrom(event.target.value)}
+                    className="mt-1.5 w-full rounded-xl border border-zinc-800 bg-black px-3 py-2.5 text-white"
+                  />
+                </label>
+                <label className="text-sm text-zinc-300">
+                  To
+                  <input
+                    type="date"
+                    min={dateFrom}
+                    value={dateTo}
+                    onChange={(event) => setDateTo(event.target.value)}
+                    className="mt-1.5 w-full rounded-xl border border-zinc-800 bg-black px-3 py-2.5 text-white"
+                  />
+                </label>
+              </div>
+            )}
             <label className="block text-sm text-zinc-300">
               Party size
               <input
@@ -189,7 +192,7 @@ export function InquiryDialog({
               <button
                 disabled={
                   mutation.isPending ||
-                  dateTo < dateFrom ||
+                  (kind !== "package" && dateTo < dateFrom) ||
                   (offsite && !venueAddress.trim())
                 }
                 onClick={() => mutation.mutate()}

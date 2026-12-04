@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Search } from "lucide-react";
 
@@ -11,6 +11,7 @@ import {
 } from "../../components/AsyncState";
 import { Dropdown } from "../../components/Dropdown";
 import { PackageCard, ProductCard, ServiceCard } from "./CatalogCards";
+import { PackageDetailsDialog } from "./PackageDetailsDialog";
 
 type Tab = "services" | "products" | "packages";
 
@@ -26,6 +27,7 @@ export function CatalogPage({
   const [searchInput, setSearchInput] = useState("");
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(1);
+  const [viewPackage, setViewPackage] = useState<ServicePackage | null>(null);
 
   const categories = useQuery({
     queryKey: ["public", "categories"],
@@ -70,11 +72,17 @@ export function CatalogPage({
     setCategoryId("");
   }, [tab]);
 
-  const submitSearch = (event: FormEvent) => {
-    event.preventDefault();
-    setPage(1);
-    setSearch(searchInput.trim());
-  };
+  // Live search: apply the typed text shortly after the customer stops typing.
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      const next = searchInput.trim();
+      if (next !== search) {
+        setSearch(next);
+        setPage(1);
+      }
+    }, 300);
+    return () => window.clearTimeout(timer);
+  }, [searchInput, search]);
 
   const pagination = activeQuery.data?.meta.pagination;
   return (
@@ -85,7 +93,7 @@ export function CatalogPage({
             Discover
           </p>
           <h1 className="mt-2 font-serif text-4xl text-white md:text-5xl">
-            Services, products & occasions
+            Services, Products & Packages
           </h1>
           <p className="mx-auto mt-3 max-w-2xl text-zinc-400">
             Browse everything without signing in. You only need an account when
@@ -121,18 +129,17 @@ export function CatalogPage({
               })),
             ]}
           />
-          <form onSubmit={submitSearch} className="relative flex-1">
-            <Search className="absolute left-3 top-3 h-4 w-4 text-zinc-600" />
+          <div className="relative w-full lg:ml-auto lg:w-64">
+            <Search className="pointer-events-none absolute left-3 top-3 h-4 w-4 text-zinc-600" />
             <input
+              type="search"
               value={searchInput}
               onChange={(event) => setSearchInput(event.target.value)}
               placeholder={`Search ${tab}`}
-              className="w-full rounded-xl border border-zinc-800 bg-black py-2.5 pl-10 pr-24 text-sm text-white outline-none focus:border-[#d4af37]"
+              aria-label={`Search ${tab}`}
+              className="w-full rounded-xl border border-zinc-800 bg-black py-2.5 pl-10 pr-3 text-sm text-white outline-none focus:border-[#d4af37]"
             />
-            <button className="absolute right-1.5 top-1.5 rounded-lg bg-zinc-800 px-3 py-1.5 text-xs text-zinc-200">
-              Search
-            </button>
-          </form>
+          </div>
         </div>
 
         {activeQuery.isLoading ? (
@@ -172,7 +179,7 @@ export function CatalogPage({
                   <PackageCard
                     key={servicePackage._id}
                     servicePackage={servicePackage}
-                    onInquire={onInquire}
+                    onView={setViewPackage}
                   />
                 ))}
             </div>
@@ -200,6 +207,14 @@ export function CatalogPage({
           </>
         )}
       </div>
+      <PackageDetailsDialog
+        servicePackage={viewPackage}
+        onClose={() => setViewPackage(null)}
+        onRequest={(servicePackage) => {
+          setViewPackage(null);
+          onInquire(servicePackage);
+        }}
+      />
     </main>
   );
 }

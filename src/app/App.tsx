@@ -93,15 +93,17 @@ export default function App() {
 
       <footer className="border-t border-zinc-900 px-4 pt-10 pb-28 text-center md:pb-10">
         <Sparkles className="mx-auto h-7 w-7 text-[#d4af37]" />
+
         <p className="mt-3 font-serif text-lg text-white">
           {business.data?.profile.name || "Salon Lotus Infinity"}
         </p>
+
         <p className="mt-1 text-sm text-zinc-600">
           Where Beauty Meets Perfection
         </p>
-        <p className="mt-5 text-xs text-zinc-700">
-          © {new Date().getFullYear()}{" "}
-          {business.data?.profile.name || "PrimeX4 Technologies"}. All rights
+
+        <p className="mt-5 text-xs text-zinc-500">
+          © {new Date().getFullYear()} PrimeX4 Technologies. All rights
           reserved.
         </p>
       </footer>

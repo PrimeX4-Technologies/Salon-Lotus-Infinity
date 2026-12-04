@@ -190,6 +190,7 @@ function DatePicker({
   min,
   max,
   available,
+  blocked,
   checking,
   onChange,
 }: {
@@ -197,6 +198,8 @@ function DatePicker({
   min: string;
   max: string;
   available: Set<string> | null;
+  /** Dates that are shown but cannot be picked: closed days and fully booked days. */
+  blocked: (date: string) => "closed" | "full" | null;
   checking: boolean;
   onChange: (date: string) => void;
 }) {
@@ -266,9 +269,11 @@ function DatePicker({
         {cells.map((day, index) => {
           if (!day) return <div key={`blank-${index}`} />;
           const key = `${view.year}-${pad(view.month + 1)}-${pad(day)}`;
+          const blockedReason = blocked(key);
           const disabled =
             key < min ||
             key > max ||
+            blockedReason !== null ||
             (available !== null && !available.has(key));
           const active = key === value;
           return (
@@ -278,11 +283,18 @@ function DatePicker({
               disabled={disabled}
               onClick={() => onChange(key)}
               aria-pressed={active}
+              title={
+                blockedReason === "closed"
+                  ? "Closed"
+                  : blockedReason === "full"
+                    ? "Fully booked"
+                    : undefined
+              }
               className={`flex aspect-square items-center justify-center rounded-xl border text-xs font-medium transition-all ${
                 active
                   ? "border-[#d4af37] bg-[#d4af37] text-black"
                   : disabled
-                    ? "cursor-not-allowed border-transparent text-zinc-700 opacity-40"
+                    ? `cursor-not-allowed border-transparent text-zinc-600 opacity-50 ${blockedReason === "full" ? "line-through" : ""}`
                     : "border-transparent text-zinc-300 hover:bg-zinc-800"
               }`}
             >
@@ -326,6 +338,8 @@ export function BookingDialog({
   const [phone, setPhone] = useState("");
   const [note, setNote] = useState("");
   const [acceptVariablePrice, setAcceptVariablePrice] = useState(false);
+  // Dates found to have no free time for the current selection: kept visible but read-only.
+  const [fullDates, setFullDates] = useState<string[]>([]);
   const [created, setCreated] = useState<{
     booking: Booking;
     chain: Chain;
@@ -473,14 +487,23 @@ export function BookingDialog({
       ),
     );
     const byStart = new Map<string, Chain>();
-    for (const first of pools[0]) {
+    const firstService = selectedServices[0];
+    const firstPool = pools[0];
+    if (!firstService || !firstPool) return [];
+    for (const first of firstPool) {
       if (byStart.has(first.slot.startAt)) continue;
-      const items: ChainItem[] = [{ service: selectedServices[0], ...first }];
+      const items: ChainItem[] = [{ service: firstService, ...first }];
       let complete = true;
       for (let i = 1; i < selectedServices.length; i += 1) {
-        const previous = items[i - 1];
+        const service = selectedServices[i];
+        const pool = pools[i];
+        const previous = items[items.length - 1];
+        if (!service || !pool || !previous) {
+          complete = false;
+          break;
+        }
         const previousEnd = new Date(previous.slot.endAt).getTime();
-        const candidates = pools[i]
+        const candidates = pool
           .filter((candidate) => {
             const gap =
               new Date(candidate.slot.startAt).getTime() - previousEnd;
@@ -499,12 +522,13 @@ export function BookingDialog({
           complete = false;
           break;
         }
-        items.push({ service: selectedServices[i], ...next });
+        items.push({ service, ...next });
       }
-      if (complete) {
+      const last = items[items.length - 1];
+      if (complete && last) {
         byStart.set(first.slot.startAt, {
           startAt: first.slot.startAt,
-          endAt: items[items.length - 1].slot.endAt,
+          endAt: last.slot.endAt,
           items,
         });
       }
@@ -519,6 +543,82 @@ export function BookingDialog({
   ]);
   const chosen =
     chains.find((chain) => chain.startAt === selectedStart) ?? null;
+
+  /* ---------- opening hours: lets booked times stay visible, read-only ---------- */
+  const hoursQuery = useQuery({
+    queryKey: ["public", "hours", branchId, date || today],
+    queryFn: () =>
+      publicApi.branchHours({ branchId, effectiveOn: date || today }),
+    enabled: open && Boolean(branchId) && step >= 2,
+    staleTime: 5 * 60_000,
+    retry: false,
+  });
+  const slotIntervalMinutes =
+    business.data?.settings?.booking?.slotIntervalMinutes || 30;
+  const weekdayOf = (day: string) =>
+    new Date(
+      Date.UTC(
+        Number(day.slice(0, 4)),
+        Number(day.slice(5, 7)) - 1,
+        Number(day.slice(8, 10)),
+      ),
+    ).getUTCDay();
+  const closedWeekdays = useMemo(
+    () =>
+      new Set(
+        (hoursQuery.data?.hours?.days ?? [])
+          .filter((day) => day.isClosed)
+          .map((day) => day.dayOfWeek),
+      ),
+    [hoursQuery.data],
+  );
+  const blockedDate = (day: string): "closed" | "full" | null => {
+    if (closedWeekdays.has(weekdayOf(day))) return "closed";
+    if (fullDates.includes(day)) return "full";
+    return null;
+  };
+  // Every start time the salon is open for on the chosen date (salon time, UTC+05:30).
+  const gridStarts = useMemo<string[]>(() => {
+    const hours = hoursQuery.data;
+    if (!date || !hours?.hours || hours.effectiveOn !== date) return [];
+    const day = hours.hours.days.find(
+      (entry) => entry.dayOfWeek === weekdayOf(date),
+    );
+    if (!day || day.isClosed) return [];
+    const starts: string[] = [];
+    for (const interval of day.intervals) {
+      const from =
+        Number(interval.start.slice(0, 2)) * 60 +
+        Number(interval.start.slice(3, 5));
+      const to =
+        Number(interval.end.slice(0, 2)) * 60 +
+        Number(interval.end.slice(3, 5));
+      if (Number.isNaN(from) || Number.isNaN(to)) continue;
+      for (let minute = from; minute < to; minute += slotIntervalMinutes) {
+        starts.push(
+          `${date}T${pad(Math.floor(minute / 60))}:${pad(minute % 60)}:00+05:30`,
+        );
+      }
+    }
+    return starts;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hoursQuery.data, date, slotIntervalMinutes]);
+  // Free times are clickable; every other opening time is shown as booked and read-only.
+  const timeCells = useMemo(() => {
+    const cells = new Map<number, { startAt: string; chain?: Chain }>();
+    gridStarts.forEach((startAt) =>
+      cells.set(new Date(startAt).getTime(), { startAt }),
+    );
+    chains.forEach((chain) =>
+      cells.set(new Date(chain.startAt).getTime(), {
+        startAt: chain.startAt,
+        chain,
+      }),
+    );
+    return [...cells.entries()]
+      .sort((a, b) => a[0] - b[0])
+      .map(([, cell]) => cell);
+  }, [gridStarts, chains]);
 
   // Optional "dates with free slots" endpoint (only when the backend ships it).
   const availableDatesQueries = useQueries({
@@ -552,6 +652,7 @@ export function BookingDialog({
     const lists = availableDatesQueries.map((query) => query.data);
     if (lists.some((list) => !list)) return null;
     const [first, ...rest] = lists as string[][];
+    if (!first) return null;
     return new Set(
       first.filter((day) => rest.every((list) => list.includes(day))),
     );
@@ -608,6 +709,25 @@ export function BookingDialog({
   useEffect(() => {
     setSelectedStart(null);
   }, [selectedIds, staffMap, date]);
+  useEffect(() => {
+    setFullDates([]);
+  }, [selectedIds, staffMap]);
+  const slotsReady =
+    slotQueries.length > 0 && slotQueries.every((query) => Boolean(query.data));
+  useEffect(() => {
+    if (
+      date &&
+      step >= 2 &&
+      slotsReady &&
+      !slotsLoading &&
+      !slotsError &&
+      chains.length === 0
+    ) {
+      setFullDates((current) =>
+        current.includes(date) ? current : [...current, date],
+      );
+    }
+  }, [date, step, slotsReady, slotsLoading, slotsError, chains.length]);
   useEffect(() => {
     idempotencyKey.current = crypto.randomUUID();
   }, [selectedIds, staffMap, date, selectedStart]);
@@ -1030,6 +1150,7 @@ export function BookingDialog({
                         min={today}
                         max={maxDate}
                         available={availableDates}
+                        blocked={blockedDate}
                         checking={availableDatesQueries.some(
                           (q) => q.isFetching,
                         )}
@@ -1104,24 +1225,43 @@ export function BookingDialog({
                           )}
                         </div>
                         <div className="mb-3 grid max-h-[50vh] grid-cols-2 gap-2 overflow-y-auto pr-0.5 sm:grid-cols-3 md:grid-cols-4">
-                          {chains.map((chain) => {
-                            const active = chain.startAt === selectedStart;
+                          {timeCells.map((cell) => {
+                            const chain = cell.chain;
+                            const active =
+                              chain !== undefined &&
+                              chain.startAt === selectedStart;
                             return (
                               <button
-                                key={chain.startAt}
+                                key={cell.startAt}
                                 type="button"
-                                onClick={() => setSelectedStart(chain.startAt)}
+                                disabled={!chain}
+                                onClick={() =>
+                                  chain && setSelectedStart(chain.startAt)
+                                }
                                 aria-pressed={active}
+                                title={chain ? undefined : "Already booked"}
                                 className={`rounded-xl border px-2 py-2.5 text-xs font-semibold transition-all ${
                                   active
                                     ? "border-[#d4af37] bg-[#d4af37] text-black"
-                                    : "border-emerald-400/25 bg-emerald-400/10 text-emerald-300 hover:border-emerald-400/60"
+                                    : chain
+                                      ? "border-emerald-400/25 bg-emerald-400/10 text-emerald-300 hover:border-emerald-400/60"
+                                      : "cursor-not-allowed border-zinc-800 bg-zinc-900/50 text-zinc-600 line-through"
                                 }`}
                               >
-                                {formatTime(chain.startAt, timeZone)}
+                                {formatTime(cell.startAt, timeZone)}
                               </button>
                             );
                           })}
+                        </div>
+                        <div className="flex items-center gap-4 text-[11px] text-zinc-500">
+                          <span className="flex items-center gap-1.5">
+                            <span className="h-2.5 w-2.5 rounded-sm border border-emerald-400/40 bg-emerald-400/20" />
+                            Available
+                          </span>
+                          <span className="flex items-center gap-1.5">
+                            <span className="h-2.5 w-2.5 rounded-sm border border-zinc-800 bg-zinc-900" />
+                            Booked (not selectable)
+                          </span>
                         </div>
                       </div>
                     ))}

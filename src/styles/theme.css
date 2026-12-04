@@ -137,6 +137,17 @@
     font-size: var(--font-size);
   }
 
+  /* Hand pointer on every clickable element (Tailwind v4 resets buttons to the arrow cursor). */
+  button:not(:disabled),
+  [role="button"]:not([aria-disabled="true"]),
+  summary {
+    cursor: pointer;
+  }
+
+  button:disabled {
+    cursor: not-allowed;
+  }
+
   h1 {
     font-size: var(--text-2xl);
     font-weight: var(--font-weight-medium);

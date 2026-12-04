@@ -8,6 +8,7 @@ import type {
   BusinessOverview,
   CatalogCategory,
   Paginated,
+  PublicBranchHours,
   Product,
   Service,
   ServicePackage,
@@ -88,10 +89,23 @@ export const publicApi = {
     return response.data;
   },
 
+  /** Weekly opening hours in force on a date (YYYY-MM-DD). */
+  async branchHours(input: {
+    branchId: string;
+    effectiveOn: string;
+  }): Promise<PublicBranchHours> {
+    const response = await apiClient.get<ApiSuccess<PublicBranchHours>>(
+      `/public/branches/${input.branchId}/hours`,
+      { params: { effectiveOn: input.effectiveOn } },
+    );
+    return response.data.data;
+  },
+
   async availability(input: {
     branchId: string;
     serviceId: string;
     date: string;
+    employeeId?: string;
     customerGender?: "male" | "female" | "other" | "unspecified";
   }): Promise<Availability> {
     const response = await apiClient.get<ApiSuccess<Availability>>(
