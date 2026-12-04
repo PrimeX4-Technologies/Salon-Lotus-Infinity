@@ -3,7 +3,6 @@ import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import {
   CalendarDays,
   ChevronDown,
-  LayoutGrid,
   LogIn,
   LogOut,
   Menu,
@@ -16,9 +15,6 @@ import { Link, NavLink } from "react-router-dom";
 import { useAuth } from "../auth/AuthProvider";
 import salonLogo from "../app/images/salon_logo.webp";
 
-// Link to the separate staff application. Set VITE_STAFF_APP_URL in .env; "/admin" is only a placeholder fallback.
-const staffAppUrl = import.meta.env.VITE_STAFF_APP_URL || "/admin";
-
 const navClass = ({ isActive }: { isActive: boolean }) =>
   `relative py-1 text-sm transition after:absolute after:inset-x-0 after:-bottom-1 after:h-px after:transition ${
     isActive
@@ -28,26 +24,6 @@ const navClass = ({ isActive }: { isActive: boolean }) =>
 
 const menuItem =
   "flex cursor-pointer items-center gap-2 rounded-lg px-3 py-2.5 text-sm text-zinc-300 outline-none transition data-[highlighted]:bg-zinc-800 data-[highlighted]:text-white";
-
-function AdminPanelLink({
-  className = "",
-  collapse = false,
-}: {
-  className?: string;
-  collapse?: boolean;
-}) {
-  return (
-    <a
-      href={staffAppUrl}
-      aria-label="Admin Panel"
-      title="Admin Panel"
-      className={`items-center gap-2 rounded-full bg-[#d4af37] px-4 py-2 text-sm font-medium text-black transition hover:bg-[#b8962a] ${className}`}
-    >
-      <LayoutGrid className="h-4 w-4 shrink-0" />
-      <span className={collapse ? "hidden lg:inline" : ""}>Admin Panel</span>
-    </a>
-  );
-}
 
 export function SiteHeader({
   onLogin,
@@ -60,6 +36,7 @@ export function SiteHeader({
   const { user, logout, isBootstrapping } = useAuth();
 
   const close = () => setMobileOpen(false);
+
   return (
     <header className="sticky top-0 z-40 border-b border-zinc-900 bg-black/90 backdrop-blur-xl">
       <div className="mx-auto flex h-18 max-w-7xl items-center justify-between gap-3 px-4 md:grid md:grid-cols-[1fr_auto_1fr] lg:px-8">
@@ -103,6 +80,7 @@ export function SiteHeader({
             <CalendarDays className="h-4 w-4" />
             Book now
           </button>
+
           {!isBootstrapping &&
             (user ? (
               <DropdownMenu.Root>
@@ -111,6 +89,7 @@ export function SiteHeader({
                   <span className="max-w-24 truncate">{user.name}</span>
                   <ChevronDown className="h-4 w-4 text-zinc-500" />
                 </DropdownMenu.Trigger>
+
                 <DropdownMenu.Portal>
                   <DropdownMenu.Content
                     align="end"
@@ -123,7 +102,9 @@ export function SiteHeader({
                         My appointments
                       </Link>
                     </DropdownMenu.Item>
+
                     <DropdownMenu.Separator className="my-1 h-px bg-zinc-800" />
+
                     <DropdownMenu.Item
                       onSelect={() => void logout()}
                       className={menuItem}
@@ -143,11 +124,9 @@ export function SiteHeader({
                 Sign in
               </button>
             ))}
-          <AdminPanelLink collapse className="flex" />
         </div>
 
         <div className="flex items-center gap-2 md:hidden">
-          <AdminPanelLink className="flex px-3 py-1.5" />
           <button
             className="rounded-lg p-2 text-zinc-300"
             onClick={() => setMobileOpen((value) => !value)}
@@ -169,14 +148,17 @@ export function SiteHeader({
             <NavLink to="/" className={navClass} onClick={close}>
               Home
             </NavLink>
+
             <NavLink to="/catalog" className={navClass} onClick={close}>
               Services & products
             </NavLink>
+
             {user && (
               <NavLink to="/account" className={navClass} onClick={close}>
                 My appointments
               </NavLink>
             )}
+
             <button
               onClick={() => {
                 close();
@@ -187,6 +169,7 @@ export function SiteHeader({
               <Sparkles className="h-4 w-4" />
               Book now
             </button>
+
             {!isBootstrapping &&
               (user ? (
                 <button
