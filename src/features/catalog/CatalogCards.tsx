@@ -24,10 +24,18 @@ export function ServiceCard({
     (service.branchService?.isOnlineBookable ?? true);
   return (
     <article className={cardClass}>
-      <div className="flex h-40 items-center justify-center bg-gradient-to-br from-zinc-900 via-zinc-950 to-black">
-        <div className="flex h-16 w-16 items-center justify-center rounded-full border border-[#d4af37]/30 bg-[#d4af37]/10">
-          <Scissors className="h-7 w-7 text-[#d4af37]" />
-        </div>
+      <div className="relative flex h-40 items-center justify-center overflow-hidden bg-gradient-to-br from-zinc-900 via-zinc-950 to-black">
+        {service.imageUrl ? (
+          <ImageWithFallback
+            src={service.imageUrl}
+            alt={service.name}
+            className="h-full w-full object-cover transition duration-500 group-hover:scale-105"
+          />
+        ) : (
+          <div className="flex h-16 w-16 items-center justify-center rounded-full border border-[#d4af37]/30 bg-[#d4af37]/10">
+            <Scissors className="h-7 w-7 text-[#d4af37]" />
+          </div>
+        )}
       </div>
       <div className="p-5">
         <div className="mb-2 flex items-start justify-between gap-3">
@@ -126,15 +134,18 @@ export function ProductCard({
 
 export function PackageCard({
   servicePackage,
-  onInquire,
+  onView,
 }: {
   servicePackage: ServicePackage;
-  onInquire: (servicePackage: ServicePackage) => void;
+  onView: (servicePackage: ServicePackage) => void;
 }) {
   return (
-    <article className={cardClass}>
+    <article
+      className={`${cardClass} cursor-pointer hover:shadow-lg hover:shadow-[#d4af37]/10`}
+      onClick={() => onView(servicePackage)}
+    >
       <div className="flex h-40 items-center justify-center bg-gradient-to-br from-[#d4af37]/15 via-zinc-950 to-black">
-        <PackageOpen className="h-14 w-14 text-[#d4af37]" />
+        <PackageOpen className="h-14 w-14 text-[#d4af37] transition duration-300 group-hover:scale-110" />
       </div>
       <div className="p-5">
         <p className="mb-1 text-xs uppercase tracking-[0.18em] text-[#d4af37]">
@@ -153,10 +164,13 @@ export function PackageCard({
             "A tailored package prepared for your occasion."}
         </p>
         <button
-          onClick={() => onInquire(servicePackage)}
-          className="mt-4 w-full rounded-lg bg-[#d4af37] py-2.5 text-sm font-semibold text-black hover:bg-[#b8962a]"
+          onClick={(event) => {
+            event.stopPropagation();
+            onView(servicePackage);
+          }}
+          className="mt-4 w-full cursor-pointer rounded-lg bg-[#d4af37] py-2.5 text-sm font-semibold text-black transition hover:bg-[#b8962a] active:scale-[0.99]"
         >
-          Request a consultation
+          View Details
         </button>
       </div>
     </article>

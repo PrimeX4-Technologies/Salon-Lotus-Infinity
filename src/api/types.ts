@@ -96,6 +96,8 @@ export interface BusinessSettings {
     maximumAdvanceDays?: number;
     minimumNoticeMinutes?: number;
     allowWaitlist?: boolean;
+    /** Minutes between bookable start times (default 30). */
+    slotIntervalMinutes?: number;
     /** Customers cannot cancel online within this many minutes of the appointment start. */
     cancellationWindowMinutes?: number;
   };
@@ -182,6 +184,11 @@ export interface ServicePackage {
   minimumPartySize: number;
   maximumPartySize?: number | null;
   allowsOffsite: boolean;
+  serviceComponents?: Array<{
+    serviceId: string;
+    quantity: number;
+    isOptional?: boolean;
+  }>;
   price: PricePresentation;
   advancePolicy?: AdvancePolicy | null;
   isPublished: boolean;
@@ -337,4 +344,22 @@ export interface InquiryCreateInput {
   offsite?: boolean;
   venueAddress?: string | null;
   customerNote?: string | null;
+}
+
+export interface BranchHoursDay {
+  dayOfWeek: number;
+  isClosed: boolean;
+  intervals: Array<{ start: string; end: string }>;
+}
+
+export interface BranchHours {
+  _id: string;
+  branchId: string;
+  days: BranchHoursDay[];
+}
+
+export interface PublicBranchHours {
+  branch: Branch;
+  hours: BranchHours | null;
+  effectiveOn: string;
 }
