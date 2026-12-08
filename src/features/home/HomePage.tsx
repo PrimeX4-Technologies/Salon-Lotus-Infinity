@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import {
   Award,
@@ -23,7 +24,6 @@ import {
   ErrorBlock,
   LoadingBlock,
 } from "../../components/AsyncState";
-import { ImageWithFallback } from "../../app/components/figma/ImageWithFallback";
 import { formatAddress } from "../../lib/format";
 import { FeaturedServiceCard } from "../catalog/CatalogCards";
 
@@ -73,24 +73,65 @@ const bookingSteps = [
   },
 ];
 
-// Put the gallery photos in the project's /public/gallery folder (or replace these with full image URLs).
-const galleryImages = [
-  {
-    src: "/gallery/salon-interior.jpg",
-    alt: "Salon interior with styling chairs and warm lighting",
-  },
-  {
-    src: "/gallery/hair-styling.jpg",
-    alt: "Stylist blow-drying a client's hair",
-  },
-  {
-    src: "/gallery/nail-care.jpg",
-    alt: "Manicurist working on a client's nails",
-  },
-  { src: "/gallery/gallery-4.jpg", alt: "Salon gallery photo 4" },
-  { src: "/gallery/gallery-5.jpg", alt: "Salon gallery photo 5" },
-  { src: "/gallery/gallery-6.jpg", alt: "Salon gallery photo 6" },
-];
+// Gallery photos. Drop image files into src/app/images/gallery/ and they are bundled
+// automatically (this works under any deployment base path). Files in /public/gallery are
+// used only if nothing is bundled. Tiles whose image cannot load show a placeholder.
+const bundledGallery = Object.entries(
+  import.meta.glob("../../app/images/gallery/*.{jpg,jpeg,png,webp,avif}", {
+    eager: true,
+    import: "default",
+  }) as Record<string, string>,
+)
+  .sort(([a], [b]) => a.localeCompare(b, undefined, { numeric: true }))
+  .map(([path, src], index) => ({
+    src,
+    alt: `Salon gallery photo ${index + 1}`,
+    key: path,
+  }));
+
+const publicGalleryFiles = [
+  [
+    "salon-interior.jpg",
+    "Salon interior with styling chairs and warm lighting",
+  ],
+  ["hair-styling.jpg", "Stylist blow-drying a client's hair"],
+  ["nail-care.jpg", "Manicurist working on a client's nails"],
+  ["gallery-4.jpg", "Salon gallery photo 4"],
+  ["gallery-5.jpg", "Salon gallery photo 5"],
+  ["gallery-6.jpg", "Salon gallery photo 6"],
+] as const;
+
+const galleryImages =
+  bundledGallery.length > 0
+    ? bundledGallery
+    : publicGalleryFiles.map(([file, alt]) => ({
+        // BASE_URL keeps the path correct when the site is not served from "/".
+        src: `${import.meta.env.BASE_URL}gallery/${file}`,
+        alt,
+        key: file,
+      }));
+
+function GalleryTile({ src, alt }: { src: string; alt: string }) {
+  const [failed, setFailed] = useState(false);
+  return (
+    <div className="group aspect-[3/4] overflow-hidden rounded-2xl border border-zinc-800 bg-zinc-900 transition hover:border-[#d4af37]/60 hover:shadow-lg hover:shadow-[#d4af37]/10">
+      {failed ? (
+        <div className="flex h-full w-full flex-col items-center justify-center bg-gradient-to-br from-zinc-900 via-zinc-950 to-black px-4 text-center">
+          <Sparkles className="h-10 w-10 text-[#d4af37]/50" />
+          <p className="mt-3 text-xs text-zinc-600">Photo coming soon</p>
+        </div>
+      ) : (
+        <img
+          src={src}
+          alt={alt}
+          loading="lazy"
+          onError={() => setFailed(true)}
+          className="h-full w-full object-cover transition duration-500 group-hover:scale-105"
+        />
+      )}
+    </div>
+  );
+}
 
 // Sample reviews from the Figma design. Replace with real customer reviews.
 const testimonials = [
@@ -152,9 +193,17 @@ export function HomePage({ onBook, onInquire }: HomePageProps) {
   const businessName = overview?.profile.name || "Salon Lotus Infinity";
   const contactPhone = primaryBranch?.phone || overview?.profile.phone;
   const contactEmail = primaryBranch?.email || overview?.profile.email;
-  const contactAddress = formatAddress(primaryBranch?.address);
-  const mapsUrl = contactAddress
-    ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${businessName} ${contactAddress}`)}`
+  // Branch address first, then the registered business address.
+  const contactAddress =
+    formatAddress(primaryBranch?.address) ||
+    formatAddress(overview?.profile.registeredAddress) ||
+    "11/A, Main Street, Pugoda, Sri Lanka";
+
+  const mapQuery =
+    (import.meta.env.VITE_MAP_QUERY as string | undefined)?.trim() ||
+    `${businessName}, ${contactAddress}`;
+  const mapsUrl = mapQuery
+    ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(mapQuery)}`
     : undefined;
   const contactItems: ContactItem[] = [
     {
@@ -357,17 +406,7 @@ export function HomePage({ onBook, onInquire }: HomePageProps) {
           </div>
           <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
             {galleryImages.map((image) => (
-              <div
-                key={image.src}
-                className="group aspect-[3/4] overflow-hidden rounded-2xl border border-zinc-800 bg-zinc-900"
-              >
-                <ImageWithFallback
-                  src={image.src}
-                  alt={image.alt}
-                  loading="lazy"
-                  className="h-full w-full object-cover transition duration-500 group-hover:scale-105"
-                />
-              </div>
+              <GalleryTile key={image.key} src={image.src} alt={image.alt} />
             ))}
           </div>
         </div>
@@ -469,10 +508,10 @@ export function HomePage({ onBook, onInquire }: HomePageProps) {
             </div>
 
             <div className="relative min-h-80 overflow-hidden rounded-2xl border border-zinc-800 bg-[#121212]">
-              {contactAddress ? (
+              {mapQuery ? (
                 <iframe
                   title={`Map showing ${businessName}`}
-                  src={`https://www.google.com/maps?q=${encodeURIComponent(`${businessName} ${contactAddress}`)}&output=embed`}
+                  src={`https://www.google.com/maps?q=${encodeURIComponent(mapQuery)}&output=embed`}
                   loading="lazy"
                   referrerPolicy="no-referrer-when-downgrade"
                   className="absolute inset-0 h-full w-full border-0"

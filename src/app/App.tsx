@@ -106,9 +106,8 @@ export default function App() {
         <p className="mt-1 text-sm text-zinc-600">
           Where Beauty Meets Perfection
         </p>
-        <p className="mt-5 text-xs text-zinc-700">
-          © {new Date().getFullYear()}{" "}
-          {business.data?.profile.name || "PrimeX4 Technologies"}. All rights
+        <p className="mt-5 text-xs text-zinc-500">
+          © {new Date().getFullYear()} PrimeX4 Technologies. All rights
           reserved.
         </p>
       </footer>
