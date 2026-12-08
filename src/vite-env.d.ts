@@ -7,6 +7,7 @@ interface ImportMetaEnv {
   readonly VITE_BASE_PATH?: string;
   readonly VITE_STAFF_APP_URL?: string;
   readonly VITE_AVAILABLE_DATES_ENABLED?: string;
+  readonly VITE_MAP_QUERY?: string;
 }
 
 interface ImportMeta {
