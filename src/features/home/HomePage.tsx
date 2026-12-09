@@ -90,7 +90,7 @@ const bundledGallery = Object.entries(
   }));
 
 // Default gallery photos (supports both full https:// URLs and filenames in /public/gallery).
-const publicGalleryFiles = [
+const publicGalleryFiles: ReadonlyArray<readonly [string, string]> = [
   [
     "https://images.unsplash.com/photo-1560066984-138dadb4c035?auto=format&fit=crop&w=900&q=80",
     "Salon interior with styling chairs and warm lighting",
@@ -101,9 +101,11 @@ const publicGalleryFiles = [
   ],
   [
     "https://images.unsplash.com/photo-1605497788044-5a32c7078486?auto=format&fit=crop&w=900&q=80",
+    "Men's haircut and grooming session",
   ],
   [
     "https://plus.unsplash.com/premium_photo-1677098576199-971c398f5403?auto=format&fit=crop&w=900&q=80",
+    "Children's haircut at the salon",
   ],
   [
     "https://images.unsplash.com/photo-1487412947147-5cebf100ffc2?auto=format&fit=crop&w=900&q=80",
@@ -113,7 +115,7 @@ const publicGalleryFiles = [
     "https://images.unsplash.com/photo-1595476108010-b4d1f102b1b1?auto=format&fit=crop&w=900&q=80",
     "Hair coloring and luxury salon care",
   ],
-] as const;
+];
 
 const galleryImages =
   bundledGallery.length > 0
