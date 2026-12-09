@@ -89,24 +89,42 @@ const bundledGallery = Object.entries(
     key: path,
   }));
 
+// Default gallery photos (supports both full https:// URLs and filenames in /public/gallery).
 const publicGalleryFiles = [
   [
-    "salon-interior.jpg",
+    "https://images.unsplash.com/photo-1560066984-138dadb4c035?auto=format&fit=crop&w=900&q=80",
     "Salon interior with styling chairs and warm lighting",
   ],
-  ["hair-styling.jpg", "Stylist blow-drying a client's hair"],
-  ["nail-care.jpg", "Manicurist working on a client's nails"],
-  ["gallery-4.jpg", "Salon gallery photo 4"],
-  ["gallery-5.jpg", "Salon gallery photo 5"],
-  ["gallery-6.jpg", "Salon gallery photo 6"],
+  [
+    "https://images.unsplash.com/photo-1522337360788-8b13dee7a37e?auto=format&fit=crop&w=900&q=80",
+    "Stylist blow-drying and styling a client's hair",
+  ],
+  [
+    "https://images.unsplash.com/photo-1604654894610-df63bc536371?auto=format&fit=crop&w=900&q=80",
+    "Manicurist working on a client's nails",
+  ],
+  [
+    "https://images.unsplash.com/photo-1570172619644-dfd03ed5d881?auto=format&fit=crop&w=900&q=80",
+    "Relaxing facial and skincare treatment",
+  ],
+  [
+    "https://images.unsplash.com/photo-1487412947147-5cebf100ffc2?auto=format&fit=crop&w=900&q=80",
+    "Bridal and glam makeup session",
+  ],
+  [
+    "https://images.unsplash.com/photo-1595476108010-b4d1f102b1b1?auto=format&fit=crop&w=900&q=80",
+    "Hair coloring and luxury salon care",
+  ],
 ] as const;
 
 const galleryImages =
   bundledGallery.length > 0
     ? bundledGallery
     : publicGalleryFiles.map(([file, alt]) => ({
-        // BASE_URL keeps the path correct when the site is not served from "/".
-        src: `${import.meta.env.BASE_URL}gallery/${file}`,
+        // Support full external URLs directly; otherwise serve from BASE_URL/gallery/.
+        src: /^https?:\/\//i.test(file)
+          ? file
+          : `${import.meta.env.BASE_URL}gallery/${file}`,
         alt,
         key: file,
       }));
