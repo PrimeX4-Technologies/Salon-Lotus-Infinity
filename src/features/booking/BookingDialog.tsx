@@ -133,6 +133,17 @@ const formatLongDate = (iso: string, timeZone = "Asia/Colombo") =>
     timeZone,
   }).format(new Date(iso));
 
+const titleTokens = (title?: string): string[] =>
+  (title ?? "")
+    .split(",")
+    .map((token) => token.trim().toLowerCase())
+    .filter(Boolean);
+
+const tokenMatches = (token: string, serviceName: string): boolean => {
+  const name = serviceName.trim().toLowerCase();
+  return token === name || name.includes(token) || token.includes(name);
+};
+
 const initials = (name: string) =>
   name
     .split(" ")
@@ -432,17 +443,6 @@ export function BookingDialog({
     ),
   });
   const discoveryLoading = discovery.some((query) => query.isLoading);
-  const professionalsFor = (serviceIndex: number): Professional[] => {
-    const found = new Map<string, Professional>();
-    discoveryDates.forEach((_, dayIndex) => {
-      discovery[
-        serviceIndex * DISCOVERY_DAYS + dayIndex
-      ]?.data?.employees.forEach(({ employee }) =>
-        found.set(employee.id, employee),
-      );
-    });
-    return [...found.values()].sort((a, b) => a.name.localeCompare(b.name));
-  };
 
   /* ---------- steps 3 and 4: live availability ---------- */
   const slotQueries = useQueries({
@@ -471,6 +471,45 @@ export function BookingDialog({
       };
     }),
   });
+  // Which staff perform which service: the salon stores a staff member's services as a
+  // comma-separated list of service names in their title (the same rule the admin panel uses).
+  // Only when no staff member has any service listed is everyone treated as eligible.
+  const knownEmployees = [
+    ...discovery.flatMap(
+      (query) => query.data?.employees.map((entry) => entry.employee) ?? [],
+    ),
+    ...slotQueries.flatMap(
+      (query) => query.data?.employees.map((entry) => entry.employee) ?? [],
+    ),
+  ];
+  const assignmentsConfigured = knownEmployees.some((employee) =>
+    titleTokens(employee.title).some((token) =>
+      bookableServices.some((service) => tokenMatches(token, service.name)),
+    ),
+  );
+  const eligibleFor = (service: Service, employees: Professional[]) =>
+    assignmentsConfigured
+      ? employees.filter((employee) =>
+          titleTokens(employee.title).some((token) =>
+            tokenMatches(token, service.name),
+          ),
+        )
+      : employees;
+  const professionalsFor = (serviceIndex: number): Professional[] => {
+    const service = selectedServices[serviceIndex];
+    if (!service) return [];
+    const found = new Map<string, Professional>();
+    discoveryDates.forEach((_, dayIndex) => {
+      discovery[
+        serviceIndex * DISCOVERY_DAYS + dayIndex
+      ]?.data?.employees.forEach(({ employee }) =>
+        found.set(employee.id, employee),
+      );
+    });
+    return eligibleFor(service, [...found.values()]).sort((a, b) =>
+      a.name.localeCompare(b.name),
+    );
+  };
   const slotsLoading = slotQueries.some((query) => query.isLoading);
   const slotsError = slotQueries.find((query) => query.isError)?.error;
   const timeZone = slotQueries[0]?.data?.timeZone;
@@ -481,11 +520,23 @@ export function BookingDialog({
     if (!selectedServices.length) return [];
     if (slotQueries.length !== selectedServices.length) return [];
     if (slotQueries.some((query) => !query.data)) return [];
-    const pools = slotQueries.map((query) =>
-      (query.data as Availability).employees.flatMap(({ employee, slots }) =>
-        slots.map((slot) => ({ employee, slot })),
-      ),
-    );
+    const pools = slotQueries.map((query, index) => {
+      const service = selectedServices[index];
+      const employees = (query.data as Availability).employees;
+      const allowed = new Set(
+        service
+          ? eligibleFor(
+              service,
+              employees.map((entry) => entry.employee),
+            ).map((employee) => employee.id)
+          : [],
+      );
+      return employees
+        .filter(({ employee }) => allowed.has(employee.id))
+        .flatMap(({ employee, slots }) =>
+          slots.map((slot) => ({ employee, slot })),
+        );
+    });
     const byStart = new Map<string, Chain>();
     const firstService = selectedServices[0];
     const firstPool = pools[0];
@@ -539,6 +590,7 @@ export function BookingDialog({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
     selectedServices,
+    assignmentsConfigured,
     slotQueries.map((query) => query.dataUpdatedAt).join(),
   ]);
   const chosen =
@@ -1079,6 +1131,14 @@ export function BookingDialog({
                                 </span>
                               </p>
                             </div>
+                            {professionals.length === 0 &&
+                              !discoveryLoading && (
+                                <p className="rounded-lg border border-amber-500/20 bg-amber-500/10 px-3 py-2 text-xs text-amber-300">
+                                  No professional is available for this service
+                                  in the coming days. Please choose another
+                                  service or contact the salon.
+                                </p>
+                              )}
                             <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
                               {[
                                 {

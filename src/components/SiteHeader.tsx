@@ -28,9 +28,11 @@ const menuItem =
 export function SiteHeader({
   onLogin,
   onBook,
+  onInquire,
 }: {
   onLogin: () => void;
   onBook: () => void;
+  onInquire: () => void;
 }) {
   const [mobileOpen, setMobileOpen] = useState(false);
   const { user, logout, isBootstrapping } = useAuth();

@@ -28,6 +28,11 @@ const CatalogPage = lazy(() =>
     default: module.CatalogPage,
   })),
 );
+const EventInquiryDialog = lazy(() =>
+  import("../features/inquiries/EventInquiryDialog").then((module) => ({
+    default: module.EventInquiryDialog,
+  })),
+);
 const InquiryDialog = lazy(() =>
   import("../features/inquiries/InquiryDialog").then((module) => ({
     default: module.InquiryDialog,
@@ -37,6 +42,7 @@ const InquiryDialog = lazy(() =>
 export default function App() {
   const [authOpen, setAuthOpen] = useState(false);
   const [bookingOpen, setBookingOpen] = useState(false);
+  const [eventInquiryOpen, setEventInquiryOpen] = useState(false);
   const [bookingService, setBookingService] = useState<Service | undefined>();
   const [inquiryItem, setInquiryItem] = useState<
     Service | Product | ServicePackage | null
@@ -57,6 +63,7 @@ export default function App() {
       <SiteHeader
         onLogin={() => setAuthOpen(true)}
         onBook={() => openBooking()}
+        onInquire={() => setEventInquiryOpen(true)}
       />
       <Suspense
         fallback={
@@ -93,15 +100,12 @@ export default function App() {
 
       <footer className="border-t border-zinc-900 px-4 pt-10 pb-28 text-center md:pb-10">
         <Sparkles className="mx-auto h-7 w-7 text-[#d4af37]" />
-
         <p className="mt-3 font-serif text-lg text-white">
           {business.data?.profile.name || "Salon Lotus Infinity"}
         </p>
-
         <p className="mt-1 text-sm text-zinc-600">
           Where Beauty Meets Perfection
         </p>
-
         <p className="mt-5 text-xs text-zinc-500">
           © {new Date().getFullYear()} PrimeX4 Technologies. All rights
           reserved.
@@ -136,6 +140,13 @@ export default function App() {
           <InquiryDialog
             item={inquiryItem}
             onClose={() => setInquiryItem(null)}
+            onLogin={() => setAuthOpen(true)}
+          />
+        )}
+        {eventInquiryOpen && (
+          <EventInquiryDialog
+            open
+            onClose={() => setEventInquiryOpen(false)}
             onLogin={() => setAuthOpen(true)}
           />
         )}
