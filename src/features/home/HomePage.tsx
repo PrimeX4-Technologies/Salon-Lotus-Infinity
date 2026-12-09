@@ -217,12 +217,9 @@ export function HomePage({ onBook, onInquire }: HomePageProps) {
     formatAddress(overview?.profile.registeredAddress) ||
     "11/A, Main Street, Pugoda, Sri Lanka";
 
-  const mapQuery =
-    (import.meta.env.VITE_MAP_QUERY as string | undefined)?.trim() ||
-    `${businessName}, ${contactAddress}`;
-  const mapsUrl = mapQuery
-    ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(mapQuery)}`
-    : undefined;
+  const mapsUrl = "https://maps.app.goo.gl/Myh8RzLanGx5RvVCA";
+  const mapEmbedUrl =
+    "https://www.google.com/maps/embed?pb=!1m18!1m12!1m3!1d3960.284872248858!2d80.12029280000002!3d6.975677699999999!2m3!1f0!2f0!3f0!3m2!1i1024!2i768!4f13.1!3m3!1m2!1s0x3ae3ab0059732353%3A0xdda27b6b970ed265!2sSalon%20lotus%20infinty!5e0!3m2!1sen!2slk!4v1796824189419!5m2!1sen!2slk";
   const contactItems: ContactItem[] = [
     {
       icon: Phone,
@@ -526,23 +523,14 @@ export function HomePage({ onBook, onInquire }: HomePageProps) {
             </div>
 
             <div className="relative min-h-80 overflow-hidden rounded-2xl border border-zinc-800 bg-[#121212]">
-              {mapQuery ? (
-                <iframe
-                  title={`Map showing ${businessName}`}
-                  src={`https://www.google.com/maps?q=${encodeURIComponent(mapQuery)}&output=embed`}
-                  loading="lazy"
-                  referrerPolicy="no-referrer-when-downgrade"
-                  className="absolute inset-0 h-full w-full border-0"
-                />
-              ) : (
-                <div className="flex h-full min-h-80 flex-col items-center justify-center text-center">
-                  <MapPin className="h-12 w-12 text-[#d4af37]" />
-                  <p className="mt-4 text-lg text-zinc-300">Map unavailable</p>
-                  <p className="mt-2 text-sm text-zinc-600">
-                    Contact us for directions
-                  </p>
-                </div>
-              )}
+              <iframe
+                title={`Map showing ${businessName}`}
+                src={mapEmbedUrl}
+                allowFullScreen
+                loading="lazy"
+                referrerPolicy="no-referrer-when-downgrade"
+                className="absolute inset-0 h-full w-full border-0"
+              />
             </div>
           </div>
         </div>
