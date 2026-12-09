@@ -179,6 +179,8 @@ export interface ServicePackage {
   name: string;
   slug: string;
   description?: string;
+  /** Image set in the admin panel. */
+  imageUrl?: string | null;
   kind: "bundle" | "wedding" | "event";
   bookingMode: "request_quote" | "consultation_required";
   minimumPartySize: number;
