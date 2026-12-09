@@ -2,6 +2,7 @@ import { ExternalLink, PackageOpen, Scissors, ShoppingBag } from "lucide-react";
 
 import type { Product, Service, ServicePackage } from "../../api/types";
 import { formatDuration, formatPrice } from "../../lib/format";
+import { imageSrc } from "../../lib/image";
 import { ImageWithFallback } from "../../app/components/figma/ImageWithFallback";
 
 const cardClass =
@@ -25,9 +26,9 @@ export function ServiceCard({
   return (
     <article className={cardClass}>
       <div className="relative flex h-40 items-center justify-center overflow-hidden bg-gradient-to-br from-zinc-900 via-zinc-950 to-black">
-        {service.imageUrl ? (
+        {imageSrc(service.imageUrl) ? (
           <ImageWithFallback
-            src={service.imageUrl}
+            src={imageSrc(service.imageUrl)}
             alt={service.name}
             className="h-full w-full object-cover transition duration-500 group-hover:scale-105"
           />
@@ -76,9 +77,9 @@ export function ProductCard({
   return (
     <article className={cardClass}>
       <div className="relative h-48 overflow-hidden bg-zinc-900">
-        {product.imageUrls[0] ? (
+        {imageSrc(product.imageUrls[0]) ? (
           <ImageWithFallback
-            src={product.imageUrls[0]}
+            src={imageSrc(product.imageUrls[0])}
             alt={product.name}
             className="h-full w-full object-cover transition duration-500 group-hover:scale-105"
           />
@@ -144,8 +145,16 @@ export function PackageCard({
       className={`${cardClass} cursor-pointer hover:shadow-lg hover:shadow-[#d4af37]/10`}
       onClick={() => onView(servicePackage)}
     >
-      <div className="flex h-40 items-center justify-center bg-gradient-to-br from-[#d4af37]/15 via-zinc-950 to-black">
-        <PackageOpen className="h-14 w-14 text-[#d4af37] transition duration-300 group-hover:scale-110" />
+      <div className="relative flex h-40 items-center justify-center overflow-hidden bg-gradient-to-br from-[#d4af37]/15 via-zinc-950 to-black">
+        {imageSrc(servicePackage.imageUrl) ? (
+          <ImageWithFallback
+            src={imageSrc(servicePackage.imageUrl)}
+            alt={servicePackage.name}
+            className="h-full w-full object-cover transition duration-500 group-hover:scale-105"
+          />
+        ) : (
+          <PackageOpen className="h-14 w-14 text-[#d4af37] transition duration-300 group-hover:scale-110" />
+        )}
       </div>
       <div className="p-5">
         <p className="mb-1 text-xs uppercase tracking-[0.18em] text-[#d4af37]">
@@ -199,9 +208,9 @@ export function FeaturedServiceCard({
       className="group block w-full overflow-hidden rounded-2xl border border-zinc-800 bg-[#121212] text-left transition hover:-translate-y-1 hover:border-[#d4af37]/70 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#d4af37]"
     >
       <div className="relative h-56 overflow-hidden bg-gradient-to-br from-zinc-900 via-zinc-950 to-black sm:h-60">
-        {service.imageUrl ? (
+        {imageSrc(service.imageUrl) ? (
           <ImageWithFallback
-            src={service.imageUrl}
+            src={imageSrc(service.imageUrl)}
             alt=""
             className="h-full w-full object-cover transition duration-500 group-hover:scale-105"
           />
