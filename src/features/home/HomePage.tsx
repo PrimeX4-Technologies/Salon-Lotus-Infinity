@@ -100,12 +100,10 @@ const publicGalleryFiles = [
     "Stylist blow-drying and styling a client's hair",
   ],
   [
-    "https://images.unsplash.com/photo-1604654894610-df63bc536371?auto=format&fit=crop&w=900&q=80",
-    "Manicurist working on a client's nails",
+    "https://images.unsplash.com/photo-1605497788044-5a32c7078486?auto=format&fit=crop&w=900&q=80",
   ],
   [
-    "https://images.unsplash.com/photo-1570172619644-dfd03ed5d881?auto=format&fit=crop&w=900&q=80",
-    "Relaxing facial and skincare treatment",
+    "https://plus.unsplash.com/premium_photo-1677098576199-971c398f5403?auto=format&fit=crop&w=900&q=80",
   ],
   [
     "https://images.unsplash.com/photo-1487412947147-5cebf100ffc2?auto=format&fit=crop&w=900&q=80",
