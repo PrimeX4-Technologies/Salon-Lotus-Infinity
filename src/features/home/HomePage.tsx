@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import {
   Award,
@@ -133,24 +133,145 @@ function GalleryTile({ src, alt }: { src: string; alt: string }) {
   );
 }
 
-// Sample reviews from the Figma design. Replace with real customer reviews.
+// SAMPLE reviews (Sri Lankan names and places). Replace with real customer reviews before launch.
 const testimonials = [
   {
-    name: "Sarah Johnson",
+    name: "Nimali Perera",
+    place: "Pugoda",
     time: "2 weeks ago",
-    text: "Absolutely amazing experience! The staff is professional and the ambiance is so luxurious.",
+    text: "Booked my bridal hair and makeup for our Poruwa ceremony and everything was perfect. The team was so patient and I felt like a queen all day!",
   },
   {
-    name: "Michael Chen",
+    name: "Kasun Fernando",
+    place: "Gampaha",
     time: "1 month ago",
-    text: "I've been coming here for months. The haircuts are always perfect and the service is top-notch.",
+    text: "Best haircut I've had in years. I booked online for Saturday morning, there was no waiting, and the stylist understood exactly what I wanted.",
   },
   {
-    name: "Emily Davis",
+    name: "Sanduni Wickramasinghe",
+    place: "Colombo",
     time: "3 weeks ago",
-    text: "Got my bridal makeup done here and I looked stunning! Thank you for making my special day beautiful.",
+    text: "Lovely, clean salon with a really relaxing atmosphere. My keratin treatment came out beautifully and my hair still feels silky weeks later.",
+  },
+  {
+    name: "Dilani Jayasuriya",
+    place: "Veyangoda",
+    time: "1 week ago",
+    text: "Came in before Avurudu for a hair treatment and nails. Friendly staff, great service, and I got so many compliments at the family get-together.",
+  },
+  {
+    name: "Tharindu Silva",
+    place: "Nittambuwa",
+    time: "2 months ago",
+    text: "Professional staff, hygienic tools and fair prices. Online booking made it very easy, and they sent a reminder before my appointment.",
+  },
+  {
+    name: "Ishara Rajapaksha",
+    place: "Minuwangoda",
+    time: "5 days ago",
+    text: "I showed a photo of the colour I wanted and it came out exactly the same. Worth the trip, and I'm already booking my next visit!",
   },
 ];
+
+function usePageSize() {
+  const query = "(min-width: 768px)";
+  const [size, setSize] = useState(() =>
+    typeof window !== "undefined" && window.matchMedia(query).matches ? 3 : 1,
+  );
+  useEffect(() => {
+    const media = window.matchMedia(query);
+    const onChange = () => setSize(media.matches ? 3 : 1);
+    media.addEventListener("change", onChange);
+    return () => media.removeEventListener("change", onChange);
+  }, []);
+  return size;
+}
+
+function TestimonialsCarousel({ items }: { items: typeof testimonials }) {
+  const pageSize = usePageSize();
+  const pages = Math.max(1, Math.ceil(items.length / pageSize));
+  const [page, setPage] = useState(0);
+  const [paused, setPaused] = useState(false);
+  const current = Math.min(page, pages - 1);
+  const reduceMotion =
+    typeof window !== "undefined" &&
+    window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  useEffect(() => {
+    if (pages < 2 || paused || reduceMotion) return;
+    const id = window.setInterval(
+      () => setPage((value) => (Math.min(value, pages - 1) + 1) % pages),
+      6000,
+    );
+    return () => window.clearInterval(id);
+  }, [pages, paused, reduceMotion]);
+
+  const visible = items.slice(
+    current * pageSize,
+    current * pageSize + pageSize,
+  );
+
+  return (
+    <div
+      onMouseEnter={() => setPaused(true)}
+      onMouseLeave={() => setPaused(false)}
+      onFocus={() => setPaused(true)}
+      onBlur={() => setPaused(false)}
+    >
+      <div
+        key={`${pageSize}-${current}`}
+        className="grid gap-6 duration-700 animate-in fade-in slide-in-from-right-8 motion-reduce:animate-none md:grid-cols-3"
+      >
+        {visible.map((review) => (
+          <figure
+            key={review.name}
+            className="flex flex-col rounded-2xl border border-zinc-800 bg-[#121212] p-6"
+          >
+            <div
+              className="flex gap-1"
+              role="img"
+              aria-label="Rated 5 out of 5 stars"
+            >
+              {Array.from({ length: 5 }, (_, index) => (
+                <Star
+                  key={index}
+                  className="h-5 w-5 fill-[#d88a00] text-[#d88a00]"
+                />
+              ))}
+            </div>
+            <blockquote className="mt-5 flex-1 text-base leading-7 text-zinc-200">
+              {review.text}
+            </blockquote>
+            <figcaption className="mt-5 border-t border-zinc-800 pt-4">
+              <p className="font-medium text-white">{review.name}</p>
+              <p className="mt-1 text-sm text-zinc-500">
+                {review.place} · {review.time}
+              </p>
+            </figcaption>
+          </figure>
+        ))}
+      </div>
+      {pages > 1 && (
+        <div className="mt-8 flex justify-center gap-2">
+          {Array.from({ length: pages }, (_, index) => (
+            <button
+              key={index}
+              type="button"
+              aria-label={`Show reviews ${index + 1} of ${pages}`}
+              aria-current={index === current}
+              onClick={() => setPage(index)}
+              className={`h-2 rounded-full transition-all duration-300 ${
+                index === current
+                  ? "w-7 bg-[#d4af37]"
+                  : "w-2 bg-zinc-700 hover:bg-zinc-500"
+              }`}
+            />
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
 
 // wa.me needs an international number without "+" or spaces; local Sri Lankan numbers start with 0.
 const whatsappUrl = (phone: string): string => {
@@ -420,34 +541,7 @@ export function HomePage({ onBook, onInquire }: HomePageProps) {
             </h2>
             <div className="mx-auto mt-4 h-[3px] w-[120px] rounded-full bg-[#d4af37]" />
           </div>
-          <div className="grid gap-6 md:grid-cols-3">
-            {testimonials.map((review) => (
-              <figure
-                key={review.name}
-                className="flex flex-col rounded-2xl border border-zinc-800 bg-[#121212] p-6"
-              >
-                <div
-                  className="flex gap-1"
-                  role="img"
-                  aria-label="Rated 5 out of 5 stars"
-                >
-                  {Array.from({ length: 5 }, (_, index) => (
-                    <Star
-                      key={index}
-                      className="h-5 w-5 fill-[#d88a00] text-[#d88a00]"
-                    />
-                  ))}
-                </div>
-                <blockquote className="mt-5 flex-1 text-base leading-7 text-zinc-200">
-                  {review.text}
-                </blockquote>
-                <figcaption className="mt-5 border-t border-zinc-800 pt-4">
-                  <p className="font-medium text-white">{review.name}</p>
-                  <p className="mt-1 text-sm text-zinc-500">{review.time}</p>
-                </figcaption>
-              </figure>
-            ))}
-          </div>
+          <TestimonialsCarousel items={testimonials} />
         </div>
       </section>
 
