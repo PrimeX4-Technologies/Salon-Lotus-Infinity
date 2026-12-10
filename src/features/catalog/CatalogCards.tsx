@@ -1,9 +1,9 @@
 import { ExternalLink, PackageOpen, Scissors, ShoppingBag } from "lucide-react";
 
 import type { Product, Service, ServicePackage } from "../../api/types";
+import { ImageSlider } from "../../components/ImageSlider";
 import { formatDuration, formatPrice } from "../../lib/format";
-import { imageSrc } from "../../lib/image";
-import { ImageWithFallback } from "../../app/components/figma/ImageWithFallback";
+import { imageList } from "../../lib/image";
 
 const cardClass =
   "group overflow-hidden rounded-2xl border border-zinc-800 bg-zinc-950 transition hover:-translate-y-1 hover:border-[#d4af37]/70";
@@ -25,18 +25,18 @@ export function ServiceCard({
     (service.branchService?.isOnlineBookable ?? true);
   return (
     <article className={cardClass}>
-      <div className="relative flex h-40 items-center justify-center overflow-hidden bg-gradient-to-br from-zinc-900 via-zinc-950 to-black">
-        {imageSrc(service.imageUrl) ? (
-          <ImageWithFallback
-            src={imageSrc(service.imageUrl)}
-            alt={service.name}
-            className="h-full w-full object-cover transition duration-500 group-hover:scale-105"
-          />
-        ) : (
-          <div className="flex h-16 w-16 items-center justify-center rounded-full border border-[#d4af37]/30 bg-[#d4af37]/10">
-            <Scissors className="h-7 w-7 text-[#d4af37]" />
-          </div>
-        )}
+      <div className="relative h-40 overflow-hidden bg-gradient-to-br from-zinc-900 via-zinc-950 to-black">
+        <ImageSlider
+          images={imageList(service)}
+          alt={service.name}
+          fallback={
+            <div className="flex h-full w-full items-center justify-center">
+              <div className="flex h-16 w-16 items-center justify-center rounded-full border border-[#d4af37]/30 bg-[#d4af37]/10">
+                <Scissors className="h-7 w-7 text-[#d4af37]" />
+              </div>
+            </div>
+          }
+        />
       </div>
       <div className="p-5">
         <div className="mb-2 flex items-start justify-between gap-3">
@@ -77,17 +77,15 @@ export function ProductCard({
   return (
     <article className={cardClass}>
       <div className="relative h-48 overflow-hidden bg-zinc-900">
-        {imageSrc(product.imageUrls[0]) ? (
-          <ImageWithFallback
-            src={imageSrc(product.imageUrls[0])}
-            alt={product.name}
-            className="h-full w-full object-cover transition duration-500 group-hover:scale-105"
-          />
-        ) : (
-          <div className="flex h-full items-center justify-center">
-            <ShoppingBag className="h-12 w-12 text-[#d4af37]" />
-          </div>
-        )}
+        <ImageSlider
+          images={imageList({ imageUrls: product.imageUrls })}
+          alt={product.name}
+          fallback={
+            <div className="flex h-full items-center justify-center">
+              <ShoppingBag className="h-12 w-12 text-[#d4af37]" />
+            </div>
+          }
+        />
       </div>
       <div className="p-5">
         {product.brand && (
@@ -145,16 +143,16 @@ export function PackageCard({
       className={`${cardClass} cursor-pointer hover:shadow-lg hover:shadow-[#d4af37]/10`}
       onClick={() => onView(servicePackage)}
     >
-      <div className="relative flex h-40 items-center justify-center overflow-hidden bg-gradient-to-br from-[#d4af37]/15 via-zinc-950 to-black">
-        {imageSrc(servicePackage.imageUrl) ? (
-          <ImageWithFallback
-            src={imageSrc(servicePackage.imageUrl)}
-            alt={servicePackage.name}
-            className="h-full w-full object-cover transition duration-500 group-hover:scale-105"
-          />
-        ) : (
-          <PackageOpen className="h-14 w-14 text-[#d4af37] transition duration-300 group-hover:scale-110" />
-        )}
+      <div className="relative h-40 overflow-hidden bg-gradient-to-br from-[#d4af37]/15 via-zinc-950 to-black">
+        <ImageSlider
+          images={imageList(servicePackage)}
+          alt={servicePackage.name}
+          fallback={
+            <div className="flex h-full w-full items-center justify-center">
+              <PackageOpen className="h-14 w-14 text-[#d4af37] transition duration-300 group-hover:scale-110" />
+            </div>
+          }
+        />
       </div>
       <div className="p-5">
         <p className="mb-1 text-xs uppercase tracking-[0.18em] text-[#d4af37]">
@@ -208,17 +206,17 @@ export function FeaturedServiceCard({
       className="group block w-full overflow-hidden rounded-2xl border border-zinc-800 bg-[#121212] text-left transition hover:-translate-y-1 hover:border-[#d4af37]/70 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#d4af37]"
     >
       <div className="relative h-56 overflow-hidden bg-gradient-to-br from-zinc-900 via-zinc-950 to-black sm:h-60">
-        {imageSrc(service.imageUrl) ? (
-          <ImageWithFallback
-            src={imageSrc(service.imageUrl)}
-            alt=""
-            className="h-full w-full object-cover transition duration-500 group-hover:scale-105"
-          />
-        ) : (
-          <Scissors className="absolute left-1/2 top-1/2 h-14 w-14 -translate-x-1/2 -translate-y-1/2 text-[#d4af37]/20" />
-        )}
-        <div className="absolute inset-x-0 bottom-0 h-24 bg-gradient-to-t from-[#121212] to-transparent" />
-        <span className="absolute right-4 top-4 flex h-10 w-10 items-center justify-center rounded-full bg-[#d4af37] text-black">
+        {/* Not interactive: this whole card is already a button. */}
+        <ImageSlider
+          images={imageList(service)}
+          alt=""
+          interactive={false}
+          fallback={
+            <Scissors className="absolute left-1/2 top-1/2 h-14 w-14 -translate-x-1/2 -translate-y-1/2 text-[#d4af37]/20" />
+          }
+        />
+        <div className="pointer-events-none absolute inset-x-0 bottom-0 h-24 bg-gradient-to-t from-[#121212] to-transparent" />
+        <span className="absolute right-4 top-4 z-10 flex h-10 w-10 items-center justify-center rounded-full bg-[#d4af37] text-black">
           <Scissors className="h-5 w-5" />
         </span>
       </div>
