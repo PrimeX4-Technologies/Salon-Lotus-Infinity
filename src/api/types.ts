@@ -143,6 +143,8 @@ export interface Service {
   slug: string;
   description?: string;
   imageUrl?: string | null;
+  /** Up to 5 images for a service (first = main). */
+  imageUrls?: string[];
   targetClientGender: "male" | "female" | "all";
   duration: ServiceDuration;
   price: PricePresentation;
@@ -181,6 +183,8 @@ export interface ServicePackage {
   description?: string;
   /** Image set in the admin panel. */
   imageUrl?: string | null;
+  /** Up to 5 images for a service (first = main). */
+  imageUrls?: string[];
   kind: "bundle" | "wedding" | "event";
   bookingMode: "request_quote" | "consultation_required";
   minimumPartySize: number;
