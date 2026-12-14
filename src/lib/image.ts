@@ -22,3 +22,18 @@ export const imageSrc = (url?: string | null): string => {
   if (value.startsWith("/")) return `${apiOrigin}${value}`;
   return value;
 };
+
+/** All usable image sources of a service/package (`imageUrls`, falling back to a single `imageUrl`). */
+export const imageList = (item: {
+  imageUrl?: string | null;
+  imageUrls?: string[] | null;
+}): string[] => {
+  const raw = item.imageUrls?.length
+    ? item.imageUrls
+    : item.imageUrl
+      ? [item.imageUrl]
+      : [];
+  return Array.from(
+    new Set(raw.map((url) => imageSrc(url)).filter(Boolean)),
+  ).slice(0, 8);
+};

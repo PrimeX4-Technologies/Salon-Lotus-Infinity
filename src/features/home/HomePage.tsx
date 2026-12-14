@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import {
   Award,
@@ -151,24 +151,145 @@ function GalleryTile({ src, alt }: { src: string; alt: string }) {
   );
 }
 
-// Sample reviews from the Figma design. Replace with real customer reviews.
+// SAMPLE reviews (Sri Lankan names and places). Replace with real customer reviews before launch.
 const testimonials = [
   {
-    name: "Sarah Johnson",
+    name: "Nimali Perera",
+    place: "Pugoda",
     time: "2 weeks ago",
-    text: "Absolutely amazing experience! The staff is professional and the ambiance is so luxurious.",
+    text: "Booked my bridal hair and makeup for our Poruwa ceremony and everything was perfect. The team was so patient and I felt like a queen all day!",
   },
   {
-    name: "Michael Chen",
+    name: "Kasun Fernando",
+    place: "Gampaha",
     time: "1 month ago",
-    text: "I've been coming here for months. The haircuts are always perfect and the service is top-notch.",
+    text: "Best haircut I've had in years. I booked online for Saturday morning, there was no waiting, and the stylist understood exactly what I wanted.",
   },
   {
-    name: "Emily Davis",
+    name: "Sanduni Wickramasinghe",
+    place: "Colombo",
     time: "3 weeks ago",
-    text: "Got my bridal makeup done here and I looked stunning! Thank you for making my special day beautiful.",
+    text: "Lovely, clean salon with a really relaxing atmosphere. My keratin treatment came out beautifully and my hair still feels silky weeks later.",
+  },
+  {
+    name: "Dilani Jayasuriya",
+    place: "Veyangoda",
+    time: "1 week ago",
+    text: "Came in before Avurudu for a hair treatment and nails. Friendly staff, great service, and I got so many compliments at the family get-together.",
+  },
+  {
+    name: "Tharindu Silva",
+    place: "Nittambuwa",
+    time: "2 months ago",
+    text: "Professional staff, hygienic tools and fair prices. Online booking made it very easy, and they sent a reminder before my appointment.",
+  },
+  {
+    name: "Ishara Rajapaksha",
+    place: "Minuwangoda",
+    time: "5 days ago",
+    text: "I showed a photo of the colour I wanted and it came out exactly the same. Worth the trip, and I'm already booking my next visit!",
   },
 ];
+
+function usePageSize() {
+  const query = "(min-width: 768px)";
+  const [size, setSize] = useState(() =>
+    typeof window !== "undefined" && window.matchMedia(query).matches ? 3 : 1,
+  );
+  useEffect(() => {
+    const media = window.matchMedia(query);
+    const onChange = () => setSize(media.matches ? 3 : 1);
+    media.addEventListener("change", onChange);
+    return () => media.removeEventListener("change", onChange);
+  }, []);
+  return size;
+}
+
+function TestimonialsCarousel({ items }: { items: typeof testimonials }) {
+  const pageSize = usePageSize();
+  const pages = Math.max(1, Math.ceil(items.length / pageSize));
+  const [page, setPage] = useState(0);
+  const [paused, setPaused] = useState(false);
+  const current = Math.min(page, pages - 1);
+  const reduceMotion =
+    typeof window !== "undefined" &&
+    window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  useEffect(() => {
+    if (pages < 2 || paused || reduceMotion) return;
+    const id = window.setInterval(
+      () => setPage((value) => (Math.min(value, pages - 1) + 1) % pages),
+      6000,
+    );
+    return () => window.clearInterval(id);
+  }, [pages, paused, reduceMotion]);
+
+  const visible = items.slice(
+    current * pageSize,
+    current * pageSize + pageSize,
+  );
+
+  return (
+    <div
+      onMouseEnter={() => setPaused(true)}
+      onMouseLeave={() => setPaused(false)}
+      onFocus={() => setPaused(true)}
+      onBlur={() => setPaused(false)}
+    >
+      <div
+        key={`${pageSize}-${current}`}
+        className="grid gap-6 duration-700 animate-in fade-in slide-in-from-right-8 motion-reduce:animate-none md:grid-cols-3"
+      >
+        {visible.map((review) => (
+          <figure
+            key={review.name}
+            className="flex flex-col rounded-2xl border border-zinc-800 bg-[#121212] p-6"
+          >
+            <div
+              className="flex gap-1"
+              role="img"
+              aria-label="Rated 5 out of 5 stars"
+            >
+              {Array.from({ length: 5 }, (_, index) => (
+                <Star
+                  key={index}
+                  className="h-5 w-5 fill-[#d88a00] text-[#d88a00]"
+                />
+              ))}
+            </div>
+            <blockquote className="mt-5 flex-1 text-base leading-7 text-zinc-200">
+              {review.text}
+            </blockquote>
+            <figcaption className="mt-5 border-t border-zinc-800 pt-4">
+              <p className="font-medium text-white">{review.name}</p>
+              <p className="mt-1 text-sm text-zinc-500">
+                {review.place} · {review.time}
+              </p>
+            </figcaption>
+          </figure>
+        ))}
+      </div>
+      {pages > 1 && (
+        <div className="mt-8 flex justify-center gap-2">
+          {Array.from({ length: pages }, (_, index) => (
+            <button
+              key={index}
+              type="button"
+              aria-label={`Show reviews ${index + 1} of ${pages}`}
+              aria-current={index === current}
+              onClick={() => setPage(index)}
+              className={`h-2 rounded-full transition-all duration-300 ${
+                index === current
+                  ? "w-7 bg-[#d4af37]"
+                  : "w-2 bg-zinc-700 hover:bg-zinc-500"
+              }`}
+            />
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
 
 // wa.me needs an international number without "+" or spaces; local Sri Lankan numbers start with 0.
 const whatsappUrl = (phone: string): string => {
@@ -263,13 +384,11 @@ export function HomePage({ onBook, onInquire }: HomePageProps) {
         </div>
 
         <div className="relative z-10 mx-auto flex max-w-5xl flex-col items-center">
-          <div className="flex h-32 w-32 items-center justify-center rounded-full border border-[#d88a00] sm:h-40 sm:w-40 lg:h-48 lg:w-48">
-            <img
-              src={overview?.profile.logoUrl || salonLogo}
-              alt={`${businessName} logo`}
-              className="h-3/5 w-3/5 object-contain"
-            />
-          </div>
+          <img
+            src={overview?.profile.logoUrl || salonLogo}
+            alt={`${businessName} logo`}
+            className="-translate-y-3 h-32 w-32 object-contain sm:-translate-y-5 sm:h-44 sm:w-44 lg:h-56 lg:w-56"
+          />
 
           <h1 className="mt-10 font-serif text-5xl font-normal leading-tight tracking-[0.04em] text-white sm:text-6xl lg:text-8xl">
             {businessName}
@@ -375,23 +494,25 @@ export function HomePage({ onBook, onInquire }: HomePageProps) {
               Simple booking in 4 steps
             </p>
           </div>
-          <ol className="mx-auto grid max-w-6xl gap-6 sm:grid-cols-2 lg:grid-cols-4">
+          <ol className="mx-auto grid max-w-6xl grid-cols-4 gap-1.5 sm:grid-cols-2 sm:gap-6 lg:grid-cols-4">
             {bookingSteps.map(({ icon: Icon, title, description }, index) => (
               <li
                 key={title}
-                className="relative flex flex-col items-center rounded-2xl border border-zinc-800 bg-[#121212] px-6 pb-8 pt-8 text-center"
+                className="relative flex min-w-0 flex-col items-center rounded-xl border border-zinc-800 bg-[#121212] px-1.5 pb-3 pt-6 text-center sm:rounded-2xl sm:px-6 sm:pb-8 sm:pt-8"
               >
                 <span
-                  className="absolute right-4 top-4 flex h-9 w-9 items-center justify-center rounded-full border-2 border-[#d4af37] text-sm font-semibold text-white"
+                  className="absolute right-1 top-1 flex h-5 w-5 items-center justify-center rounded-full border border-[#d4af37] text-[10px] font-semibold text-white sm:right-4 sm:top-4 sm:h-9 sm:w-9 sm:border-2 sm:text-sm"
                   aria-label={`Step ${index + 1}`}
                 >
                   {index + 1}
                 </span>
-                <div className="flex h-[75px] w-[75px] items-center justify-center rounded-full bg-[#d4af37]">
-                  <Icon className="h-8 w-8 text-black" />
+                <div className="flex h-10 w-10 items-center justify-center rounded-full bg-[#d4af37] sm:h-[75px] sm:w-[75px]">
+                  <Icon className="h-5 w-5 text-black sm:h-8 sm:w-8" />
                 </div>
-                <h3 className="mt-5 text-xl font-medium text-white">{title}</h3>
-                <p className="mt-3 text-base leading-6 text-zinc-400">
+                <h3 className="mt-2 text-xs font-medium leading-tight text-white sm:mt-5 sm:text-xl sm:leading-normal">
+                  {title}
+                </h3>
+                <p className="mt-1 text-[10px] leading-snug text-zinc-400 sm:mt-3 sm:text-base sm:leading-6">
                   {description}
                 </p>
               </li>
@@ -435,34 +556,7 @@ export function HomePage({ onBook, onInquire }: HomePageProps) {
             </h2>
             <div className="mx-auto mt-4 h-[3px] w-[120px] rounded-full bg-[#d4af37]" />
           </div>
-          <div className="grid gap-6 md:grid-cols-3">
-            {testimonials.map((review) => (
-              <figure
-                key={review.name}
-                className="flex flex-col rounded-2xl border border-zinc-800 bg-[#121212] p-6"
-              >
-                <div
-                  className="flex gap-1"
-                  role="img"
-                  aria-label="Rated 5 out of 5 stars"
-                >
-                  {Array.from({ length: 5 }, (_, index) => (
-                    <Star
-                      key={index}
-                      className="h-5 w-5 fill-[#d88a00] text-[#d88a00]"
-                    />
-                  ))}
-                </div>
-                <blockquote className="mt-5 flex-1 text-base leading-7 text-zinc-200">
-                  {review.text}
-                </blockquote>
-                <figcaption className="mt-5 border-t border-zinc-800 pt-4">
-                  <p className="font-medium text-white">{review.name}</p>
-                  <p className="mt-1 text-sm text-zinc-500">{review.time}</p>
-                </figcaption>
-              </figure>
-            ))}
-          </div>
+          <TestimonialsCarousel items={testimonials} />
         </div>
       </section>
 

@@ -163,7 +163,7 @@ const isBookableOnline = (service: Service) =>
 const fieldLabel =
   "mb-2 block text-xs font-semibold uppercase tracking-wider text-zinc-500";
 const fieldInput =
-  "w-full rounded-2xl border border-zinc-800 bg-zinc-900/60 py-3.5 pl-11 pr-4 text-white outline-none placeholder:text-zinc-600 focus:border-[#d4af37]";
+  "max-sm:block w-full rounded-2xl border border-zinc-800 bg-zinc-900/60 py-3.5 pl-11 pr-4 text-white outline-none placeholder:text-zinc-600 focus:border-[#d4af37]";
 
 function Stepper({ step }: { step: number }) {
   return (
@@ -1334,7 +1334,7 @@ export function BookingDialog({
                           Full name <span className="text-[#d4af37]">*</span>
                         </label>
                         <div className="relative">
-                          <UserRound className="absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-500" />
+                          <UserRound className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-500" />
                           <input
                             id="booking-name"
                             value={name}
@@ -1354,7 +1354,7 @@ export function BookingDialog({
                           <span className="text-[#d4af37]">*</span>
                         </label>
                         <div className="relative">
-                          <Phone className="absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-500" />
+                          <Phone className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-500" />
                           <input
                             id="booking-phone"
                             value={phone}
@@ -1392,7 +1392,7 @@ export function BookingDialog({
                           </span>
                         </label>
                         <div className="relative">
-                          <FileText className="absolute left-4 top-4 h-4 w-4 text-zinc-500" />
+                          <FileText className="pointer-events-none absolute left-4 top-4 h-4 w-4 text-zinc-500" />
                           <textarea
                             id="booking-note"
                             maxLength={1800}

@@ -5,7 +5,8 @@ import { Check, MessageCircle, PackageOpen, X } from "lucide-react";
 import { publicApi } from "../../api/public";
 import type { ServicePackage } from "../../api/types";
 import { formatPrice } from "../../lib/format";
-import { imageSrc } from "../../lib/image";
+import { ImageSlider } from "../../components/ImageSlider";
+import { imageList } from "../../lib/image";
 
 /** Read-only package details, limited to what the admin Packages section manages. */
 export function PackageDetailsDialog({
@@ -63,7 +64,7 @@ export function PackageDetailsDialog({
     },
   );
   const hasComponents = (servicePackage.serviceComponents ?? []).length > 0;
-  const heroImage = imageSrc(servicePackage.imageUrl);
+  const heroImages = imageList(servicePackage);
 
   const rows: Array<[string, string]> = [
     [
@@ -90,14 +91,16 @@ export function PackageDetailsDialog({
         aria-labelledby="package-title"
       >
         <div
-          className={`relative flex items-center justify-center overflow-hidden bg-gradient-to-br from-[#d4af37]/15 via-zinc-950 to-black ${heroImage ? "h-48" : "h-32"}`}
+          className={`relative flex items-center justify-center overflow-hidden bg-gradient-to-br from-[#d4af37]/15 via-zinc-950 to-black ${heroImages.length ? "h-48" : "h-32"}`}
         >
-          {heroImage ? (
-            <img
-              src={heroImage}
-              alt={servicePackage.name}
-              className="absolute inset-0 h-full w-full object-cover"
-            />
+          {heroImages.length ? (
+            <div className="absolute inset-0">
+              <ImageSlider
+                images={heroImages}
+                alt={servicePackage.name}
+                fallback={<PackageOpen className="h-14 w-14 text-[#d4af37]" />}
+              />
+            </div>
           ) : (
             <PackageOpen className="h-14 w-14 text-[#d4af37]" />
           )}
