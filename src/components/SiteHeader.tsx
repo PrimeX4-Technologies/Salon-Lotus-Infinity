@@ -52,7 +52,7 @@ export function SiteHeader({
             alt="Salon Lotus Infinity logo"
             className="h-14 w-14 shrink-0 object-contain"
           />
-          <span className="hidden truncate font-serif text-lg text-white sm:block md:hidden lg:block">
+          <span className="block truncate font-serif text-[15px] text-white sm:text-lg md:hidden lg:block">
             Salon Lotus Infinity
           </span>
         </Link>
