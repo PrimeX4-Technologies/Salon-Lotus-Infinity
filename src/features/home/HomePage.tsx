@@ -369,13 +369,11 @@ export function HomePage({ onBook, onInquire }: HomePageProps) {
         </div>
 
         <div className="relative z-10 mx-auto flex max-w-5xl flex-col items-center">
-          <div className="flex h-32 w-32 items-center justify-center rounded-full border border-[#d88a00] sm:h-40 sm:w-40 lg:h-48 lg:w-48">
-            <img
-              src={overview?.profile.logoUrl || salonLogo}
-              alt={`${businessName} logo`}
-              className="h-3/5 w-3/5 object-contain"
-            />
-          </div>
+          <img
+            src={overview?.profile.logoUrl || salonLogo}
+            alt={`${businessName} logo`}
+            className="-translate-y-3 h-32 w-32 object-contain sm:-translate-y-5 sm:h-44 sm:w-44 lg:h-56 lg:w-56"
+          />
 
           <h1 className="mt-10 font-serif text-5xl font-normal leading-tight tracking-[0.04em] text-white sm:text-6xl lg:text-8xl">
             {businessName}
@@ -481,23 +479,25 @@ export function HomePage({ onBook, onInquire }: HomePageProps) {
               Simple booking in 4 steps
             </p>
           </div>
-          <ol className="mx-auto grid max-w-6xl gap-6 sm:grid-cols-2 lg:grid-cols-4">
+          <ol className="mx-auto grid max-w-6xl grid-cols-4 gap-1.5 sm:grid-cols-2 sm:gap-6 lg:grid-cols-4">
             {bookingSteps.map(({ icon: Icon, title, description }, index) => (
               <li
                 key={title}
-                className="relative flex flex-col items-center rounded-2xl border border-zinc-800 bg-[#121212] px-6 pb-8 pt-8 text-center"
+                className="relative flex min-w-0 flex-col items-center rounded-xl border border-zinc-800 bg-[#121212] px-1.5 pb-3 pt-6 text-center sm:rounded-2xl sm:px-6 sm:pb-8 sm:pt-8"
               >
                 <span
-                  className="absolute right-4 top-4 flex h-9 w-9 items-center justify-center rounded-full border-2 border-[#d4af37] text-sm font-semibold text-white"
+                  className="absolute right-1 top-1 flex h-5 w-5 items-center justify-center rounded-full border border-[#d4af37] text-[10px] font-semibold text-white sm:right-4 sm:top-4 sm:h-9 sm:w-9 sm:border-2 sm:text-sm"
                   aria-label={`Step ${index + 1}`}
                 >
                   {index + 1}
                 </span>
-                <div className="flex h-[75px] w-[75px] items-center justify-center rounded-full bg-[#d4af37]">
-                  <Icon className="h-8 w-8 text-black" />
+                <div className="flex h-10 w-10 items-center justify-center rounded-full bg-[#d4af37] sm:h-[75px] sm:w-[75px]">
+                  <Icon className="h-5 w-5 text-black sm:h-8 sm:w-8" />
                 </div>
-                <h3 className="mt-5 text-xl font-medium text-white">{title}</h3>
-                <p className="mt-3 text-base leading-6 text-zinc-400">
+                <h3 className="mt-2 text-xs font-medium leading-tight text-white sm:mt-5 sm:text-xl sm:leading-normal">
+                  {title}
+                </h3>
+                <p className="mt-1 text-[10px] leading-snug text-zinc-400 sm:mt-3 sm:text-base sm:leading-6">
                   {description}
                 </p>
               </li>
